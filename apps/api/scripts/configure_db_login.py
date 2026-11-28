@@ -14,6 +14,15 @@ load_dotenv(PROJECT_ROOT / ".env")
 api_user = os.getenv("API_DB_USER", "uniselecciones_api")
 api_password = os.getenv("API_DB_PASSWORD", "")
 admin_password = os.getenv("POSTGRES_PASSWORD", "")
+region = os.getenv("APP_REGION_NODO", "AGS").strip().upper()
+port_names = {
+    "AGS": ("PG_AGS_PORT", "5432"),
+    "JAL": ("PG_JALISCO_PORT", "5433"),
+    "ZAC": ("PG_ZACATECAS_PORT", "5434"),
+}
+
+if region not in port_names:
+    raise SystemExit("APP_REGION_NODO debe ser AGS, JAL o ZAC.")
 
 if not api_password or api_password.startswith("replace_with_"):
     raise SystemExit("Configura API_DB_PASSWORD en el .env raíz.")
@@ -22,7 +31,7 @@ if not admin_password or admin_password.startswith("replace_with_"):
 
 admin_conninfo = make_conninfo(
     host=os.getenv("API_DB_HOST", "127.0.0.1"),
-    port=os.getenv("PG_AGS_PORT", "5432"),
+    port=os.getenv(port_names[region][0], port_names[region][1]),
     user=os.getenv("POSTGRES_USER", "uniselecciones"),
     password=admin_password,
     dbname=os.getenv("POSTGRES_DB", "uniselecciones"),

@@ -64,7 +64,7 @@ class PlayerHomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 34),
+          const DashboardSectionGap(),
 
           // --- Próximo partido y uniforme -------------------------------
           const DashboardSectionTitle(
@@ -121,7 +121,7 @@ class PlayerHomeScreen extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 34),
+          const DashboardSectionGap(),
 
           // --- Promedios ------------------------------------------------
           const DashboardSectionTitle(
@@ -158,7 +158,7 @@ class PlayerHomeScreen extends StatelessWidget {
               },
             ),
           ),
-          const SizedBox(height: 34),
+          const DashboardSectionGap(),
 
           // --- Módulos futuros ------------------------------------------
           const DashboardSectionTitle(

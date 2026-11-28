@@ -24,12 +24,12 @@ class LoginRequest(BaseModel):
 
 
 class RegisterRequest(LoginRequest):
-    """Datos para crear una cuenta con uno de los roles disponibles."""
+    """Datos para que una institución cree su cuenta inicial."""
 
     nombre_completo: str = Field(min_length=3, max_length=160)
     password: str = Field(min_length=8, max_length=128)
     id_univ: int = Field(gt=0)
-    rol: Literal["institucion", "entrenador", "jugador"]
+    rol: Literal["institucion"] = "institucion"
 
     @field_validator("nombre_completo")
     @classmethod
@@ -49,6 +49,14 @@ class AuthenticatedUser(BaseModel):
     correo: str
     rol: Literal["institucion", "entrenador", "jugador"]
     universidad: str
+    requiere_cambio_clave: bool = False
+
+
+class ChangePasswordRequest(BaseModel):
+    """Cambio de contraseña después del primer acceso o desde el perfil."""
+
+    clave_actual: str = Field(min_length=1, max_length=128)
+    clave_nueva: str = Field(min_length=10, max_length=128)
 
 
 class LoginResponse(BaseModel):

@@ -4,10 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../app/auth_controller.dart';
 import '../../../app/theme.dart';
-import 'coach_home_screen.dart';
 import 'dashboard_components.dart';
-import 'institution_home_screen.dart';
-import 'player_home_screen.dart';
+import 'role_workspace_screen.dart';
 
 /// Selector de panel por rol. Sin sesión, regresa a la pantalla de acceso.
 class HomeScreen extends StatelessWidget {
@@ -22,11 +20,17 @@ class HomeScreen extends StatelessWidget {
       });
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    if (auth.requiresPasswordChange) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) context.go('/change-password');
+      });
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
     return switch (auth.user?['rol']) {
-      'jugador' => const PlayerHomeScreen(),
-      'entrenador' => const CoachHomeScreen(),
-      'institucion' => const InstitutionHomeScreen(),
+      'jugador' => const RoleWorkspaceScreen(role: 'jugador'),
+      'entrenador' => const RoleWorkspaceScreen(role: 'entrenador'),
+      'institucion' => const RoleWorkspaceScreen(role: 'institucion'),
       _ => const _UnsupportedRoleScreen(),
     };
   }

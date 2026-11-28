@@ -31,7 +31,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _confirmPasswordController = TextEditingController();
   bool _passwordVisible = false;
   bool _isRegistering = false;
-  String _selectedRole = 'jugador';
   String? _selectedRegion;
   int? _selectedUniversityId;
 
@@ -61,6 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 980;
+          final isPhone = UniResponsive.isPhone(constraints.maxWidth);
 
           if (isWide) {
             // Dos columnas a sangre: el azul marino llega hasta el borde.
@@ -95,7 +95,20 @@ class _LoginScreenState extends State<LoginScreen> {
                 SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 26, 20, 34),
+                    padding: EdgeInsets.fromLTRB(
+                      constraints.maxWidth < 360
+                          ? 12
+                          : isPhone
+                          ? 16
+                          : 24,
+                      isPhone ? 20 : 26,
+                      constraints.maxWidth < 360
+                          ? 12
+                          : isPhone
+                          ? 16
+                          : 24,
+                      isPhone ? 24 : 34,
+                    ),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 520),
@@ -113,6 +126,14 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _loginCard(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final cardPadding = width < 360
+        ? 16.0
+        : width < 600
+        ? 20.0
+        : width < 980
+        ? 24.0
+        : 30.0;
     final auth = context.watch<AuthController>();
     final notice = auth.notice;
     final success = auth.noticeIsSuccess;
@@ -134,7 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(30),
+        padding: EdgeInsets.all(cardPadding),
         child: Form(
           key: _formKey,
           child: Column(
@@ -194,37 +215,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       context.read<AuthController>().clearNotice(),
                 ),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('role-$_selectedRole'),
-                  initialValue: _selectedRole,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de cuenta',
-                    prefixIcon: Icon(Icons.badge_outlined),
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'jugador', child: Text('Jugador')),
-                    DropdownMenuItem(
-                      value: 'entrenador',
-                      child: Text('Entrenador'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'institucion',
-                      child: Text('Institución'),
-                    ),
-                  ],
-                  onChanged: auth.isLoading
-                      ? null
-                      : (role) {
-                          if (role != null) {
-                            setState(() => _selectedRole = role);
-                          }
-                        },
-                ),
-                const SizedBox(height: 8),
                 Text(
-                  _selectedRole == 'jugador'
-                      ? 'Tu cuenta se activa al registrarte.'
-                      : 'Puedes entrar con este perfil al terminar el registro.',
+                  'Este registro crea una cuenta institucional. La institución '
+                  'dará de alta a sus entrenadores y jugadores.',
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: UniColors.inkSoft),
                 ),
@@ -446,7 +439,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     : () {
                         setState(() {
                           _isRegistering = !_isRegistering;
-                          _selectedRole = 'jugador';
                           _selectedRegion = null;
                           _selectedUniversityId = null;
                         });
@@ -473,15 +465,6 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!emailPattern.hasMatch(email)) {
       return 'Revisa el formato del correo.';
     }
-    if (_isRegistering &&
-        _selectedUniversityId == 1001 &&
-        _selectedRole == 'jugador' &&
-        !RegExp(
-          r'^al\d{6}@edu\.uaa\.mx$',
-          caseSensitive: false,
-        ).hasMatch(email)) {
-      return 'Para UAA, usa al + seis dígitos + @edu.uaa.mx.';
-    }
     return null;
   }
 
@@ -494,13 +477,14 @@ class _LoginScreenState extends State<LoginScreen> {
             email: _emailController.text,
             password: _passwordController.text,
             universityId: _selectedUniversityId!,
-            role: _selectedRole,
           )
         : await auth.login(
             email: _emailController.text,
             password: _passwordController.text,
           );
-    if (authenticated && context.mounted) context.go('/home');
+    if (authenticated && context.mounted) {
+      context.go(auth.requiresPasswordChange ? '/change-password' : '/home');
+    }
   }
 }
 
@@ -568,6 +552,9 @@ class _BrandPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isShortDesktop = !compact && MediaQuery.sizeOf(context).height < 760;
+    final isNarrowPhone = MediaQuery.sizeOf(context).width < 360;
+
     return Container(
       width: double.infinity,
       height: compact ? null : double.infinity,
@@ -601,10 +588,26 @@ class _BrandPanel extends StatelessWidget {
             bottom: false,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                compact ? 22 : 56,
-                compact ? 26 : 56,
-                compact ? 22 : 56,
-                compact ? 34 : 56,
+                compact
+                    ? isNarrowPhone
+                          ? 16
+                          : 22
+                    : 56,
+                compact
+                    ? 26
+                    : isShortDesktop
+                    ? 40
+                    : 56,
+                compact
+                    ? isNarrowPhone
+                          ? 16
+                          : 22
+                    : 56,
+                compact
+                    ? 34
+                    : isShortDesktop
+                    ? 40
+                    : 56,
               ),
               child: Column(
                 mainAxisAlignment: compact
@@ -614,7 +617,13 @@ class _BrandPanel extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const UniBrandMark(),
-                  SizedBox(height: compact ? 22 : 42),
+                  SizedBox(
+                    height: compact
+                        ? 22
+                        : isShortDesktop
+                        ? 34
+                        : 42,
+                  ),
                   Text(
                     'EL BALONCESTO\nUNIVERSITARIO,\nCOMO SE DEBE',
                     style:
@@ -623,7 +632,13 @@ class _BrandPanel extends StatelessWidget {
                                 : Theme.of(context).textTheme.displayMedium)
                             ?.copyWith(color: Colors.white),
                   ),
-                  SizedBox(height: compact ? 12 : 20),
+                  SizedBox(
+                    height: compact
+                        ? 12
+                        : isShortDesktop
+                        ? 16
+                        : 20,
+                  ),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 440),
                     child: Text(
@@ -635,22 +650,22 @@ class _BrandPanel extends StatelessWidget {
                     ),
                   ),
                   if (!compact) ...[
-                    const SizedBox(height: 40),
+                    SizedBox(height: isShortDesktop ? 30 : 40),
                     const _FeatureLabel(
                       icon: Icons.calendar_month_outlined,
                       label: 'Calendario y partidos',
                     ),
-                    const SizedBox(height: 18),
+                    SizedBox(height: isShortDesktop ? 16 : 18),
                     const _FeatureLabel(
                       icon: Icons.groups_2_outlined,
                       label: 'Equipos y entrenamientos',
                     ),
-                    const SizedBox(height: 18),
+                    SizedBox(height: isShortDesktop ? 16 : 18),
                     const _FeatureLabel(
                       icon: Icons.query_stats_outlined,
                       label: 'Seguimiento del rendimiento',
                     ),
-                    const SizedBox(height: 48),
+                    SizedBox(height: isShortDesktop ? 30 : 48),
                     const _RegionStrip(),
                   ],
                 ],

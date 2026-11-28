@@ -1,0 +1,671 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../app/auth_controller.dart';
+import '../../../app/theme.dart';
+import 'dashboard_components.dart';
+
+class RoleWorkspaceScreen extends StatefulWidget {
+  const RoleWorkspaceScreen({required this.role, super.key});
+
+  final String role;
+
+  @override
+  State<RoleWorkspaceScreen> createState() => _RoleWorkspaceScreenState();
+}
+
+class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
+  late Future<Map<String, dynamic>> _workspace;
+
+  @override
+  void initState() {
+    super.initState();
+    _workspace = context.read<AuthController>().getAuthenticated('/workspace');
+  }
+
+  void _reload() {
+    setState(() {
+      _workspace = context.read<AuthController>().getAuthenticated(
+        '/workspace',
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthController>();
+    final isInstitution = widget.role == 'institucion';
+    final isCoach = widget.role == 'entrenador';
+    final title = isInstitution
+        ? 'Institución'
+        : isCoach
+        ? 'Entrenador'
+        : 'Jugador';
+    final color = isInstitution
+        ? UniRoleAccent.institucion
+        : isCoach
+        ? UniRoleAccent.entrenador
+        : UniRoleAccent.jugador;
+    return RoleDashboardShell(
+      roleTitle: title,
+      roleDescription: isInstitution
+          ? 'Administra las selecciones y las cuentas de tu universidad.'
+          : isCoach
+          ? 'Consulta tu plantilla, entrenamientos, partidos y disponibilidad.'
+          : 'Consulta tu perfil deportivo, calendario y seguimiento personal.',
+      icon: isInstitution
+          ? Icons.account_balance
+          : isCoach
+          ? Icons.sports
+          : Icons.sports_basketball,
+      accentColor: color,
+      child: FutureBuilder<Map<String, dynamic>>(
+        future: _workspace,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(vertical: 100),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (snapshot.hasError) {
+            final message = snapshot.error is ApiRequestException
+                ? (snapshot.error as ApiRequestException).message
+                : 'No se pudo cargar el panel. Comprueba la conexión con la API.';
+            return _ErrorPanel(message: message, onRetry: _reload);
+          }
+          final data = snapshot.data ?? const <String, dynamic>{};
+          return _content(context, data, auth, color, isInstitution, isCoach);
+        },
+      ),
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    Map<String, dynamic> data,
+    AuthController auth,
+    Color accent,
+    bool isInstitution,
+    bool isCoach,
+  ) {
+    final selections = _maps(data['selecciones']);
+    final players = _maps(data['jugadores']);
+    final trainings = _maps(data['entrenamientos']);
+    final matches = _maps(data['partidos']);
+    final injuries = _maps(data['lesiones']);
+    final routines = _maps(data['rutinas']);
+    final statistics = _maps(data['estadisticas']);
+    final activePlayers = players.where((p) => p['estado'] == 'activo').length;
+    final nextTraining = trainings.isEmpty ? null : trainings.first;
+    final nextMatch = _nextMatch(matches);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                isInstitution
+                    ? 'Resumen de la universidad'
+                    : isCoach
+                    ? 'Resumen de la selección'
+                    : 'Mi temporada',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Actualizar datos',
+              onPressed: _reload,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (isInstitution) ...[
+          DashboardGrid(
+            children: [
+              _MetricCard(
+                icon: Icons.groups,
+                label: 'Selecciones',
+                value: '${selections.length}',
+                accent: accent,
+              ),
+              _MetricCard(
+                icon: Icons.person,
+                label: 'Jugadores activos',
+                value: '$activePlayers',
+                accent: accent,
+              ),
+              _MetricCard(
+                icon: Icons.event,
+                label: 'Próximos partidos',
+                value:
+                    '${matches.where((m) => m['estado'] == 'programado').length}',
+                accent: accent,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => context.push('/institution-management'),
+            icon: const Icon(Icons.manage_accounts_outlined),
+            label: const Text('ADMINISTRAR EQUIPOS Y CUENTAS'),
+          ),
+          const SizedBox(height: 26),
+          _section('Mis selecciones', Icons.sports_basketball, accent),
+          const SizedBox(height: 10),
+          if (selections.isEmpty)
+            const _EmptyPanel(
+              message: 'Aún no hay selecciones. Crea un entrenador para iniciar una.',
+            )
+          else
+            ...selections.map((selection) {
+              final teamPlayers = players
+                  .where(
+                    (player) =>
+                        player['id_seleccion'] == selection['id_seleccion'],
+                  )
+                  .length;
+              return _DataCard(
+                icon: Icons.groups_2_outlined,
+                accent: accent,
+                title: selection['nombre'] as String? ?? 'Selección',
+                subtitle:
+                    '${selection['rama'] == 'F' ? 'Femenil' : 'Varonil'} · '
+                    'Entrenador: ${selection['entrenador'] ?? '—'} · $teamPlayers jugadores',
+                trailing: selection['activa'] == true ? 'Activa' : 'Inactiva',
+              );
+            }),
+          const SizedBox(height: 26),
+          _section(
+            'Calendario de partidos',
+            Icons.emoji_events_outlined,
+            accent,
+          ),
+          const SizedBox(height: 10),
+          _matchList(matches, accent),
+        ] else if (isCoach) ...[
+          DashboardGrid(
+            children: [
+              _MetricCard(
+                icon: Icons.groups,
+                label: 'Jugadores',
+                value: '$activePlayers',
+                accent: accent,
+              ),
+              _MetricCard(
+                icon: Icons.healing_outlined,
+                label: 'Lesiones activas',
+                value: '${injuries.length}',
+                accent: accent,
+              ),
+              _MetricCard(
+                icon: Icons.fitness_center,
+                label: 'Rutinas vigentes',
+                value: '${routines.length}',
+                accent: accent,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => context.push('/coach-management'),
+            icon: const Icon(Icons.tune),
+            label: const Text('GESTIONAR ENTRENAMIENTOS Y PLANTILLA'),
+          ),
+          const SizedBox(height: 26),
+          _section('Mi selección', Icons.groups_2_outlined, accent),
+          const SizedBox(height: 10),
+          if (selections.isEmpty)
+            const _EmptyPanel(
+              message: 'La institución aún no te asigna una selección.',
+            )
+          else
+            ...selections.map(
+              (selection) => _DataCard(
+                icon: Icons.sports_basketball,
+                accent: accent,
+                title: selection['nombre'] as String? ?? 'Selección',
+                subtitle:
+                    '${selection['rama'] == 'F' ? 'Femenil' : 'Varonil'} · ${auth.universityName}',
+                trailing: selection['activa'] == true ? 'Activa' : 'Inactiva',
+              ),
+            ),
+          const SizedBox(height: 26),
+          _section(
+            'Disponibilidad de la plantilla',
+            Icons.health_and_safety_outlined,
+            accent,
+          ),
+          const SizedBox(height: 10),
+          if (players.isEmpty)
+            const _EmptyPanel(
+              message: 'La plantilla aparecerá cuando la institución registre jugadores.',
+            )
+          else
+            ...players.map(
+              (player) =>
+                  _playerCard(player, injuries, accent, showPrivate: true),
+            ),
+          const SizedBox(height: 26),
+          _section('Próximo entrenamiento', Icons.event_available, accent),
+          const SizedBox(height: 10),
+          if (nextTraining == null)
+            const _EmptyPanel(message: 'No hay entrenamientos programados.')
+          else
+            _trainingCard(nextTraining, accent),
+          const SizedBox(height: 26),
+          _section('Partidos', Icons.sports_basketball, accent),
+          const SizedBox(height: 10),
+          _matchList(matches, accent),
+        ] else ...[
+          if (players.isEmpty)
+            const _EmptyPanel(
+              message: 'La institución aún no te registra en una selección.',
+            )
+          else ...[
+            _playerIdentity(players.first, auth, accent),
+            const SizedBox(height: 20),
+            DashboardGrid(
+              children: [
+                _MetricCard(
+                  icon: Icons.event,
+                  label: 'Próximos partidos',
+                  value:
+                      '${matches.where((m) => m['estado'] == 'programado').length}',
+                  accent: accent,
+                ),
+                _MetricCard(
+                  icon: Icons.fitness_center,
+                  label: 'Rutinas vigentes',
+                  value: '${routines.length}',
+                  accent: accent,
+                ),
+                _MetricCard(
+                  icon: Icons.healing_outlined,
+                  label: 'Disponibilidad',
+                  value: players.first['disponible'] == true
+                      ? 'Disponible'
+                      : 'En revisión',
+                  accent: accent,
+                ),
+              ],
+            ),
+            const SizedBox(height: 26),
+            _section('Siguiente partido', Icons.emoji_events_outlined, accent),
+            const SizedBox(height: 10),
+            if (nextMatch == null)
+              const _EmptyPanel(
+                message:
+                    'Todavía no hay un partido programado para tu selección.',
+              )
+            else
+              _matchCard(nextMatch, accent),
+            const SizedBox(height: 26),
+            _section('Próximo entrenamiento', Icons.event_available, accent),
+            const SizedBox(height: 10),
+            if (nextTraining == null)
+              const _EmptyPanel(message: 'No hay entrenamientos programados.')
+            else
+              _trainingCard(nextTraining, accent),
+            const SizedBox(height: 26),
+            _section('Mis rutinas', Icons.fitness_center, accent),
+            const SizedBox(height: 10),
+            if (routines.isEmpty)
+              const _EmptyPanel(
+                message: 'Tu coach aún no te asigna una rutina.',
+              )
+            else
+              ...routines.map((routine) => _routineCard(routine, accent)),
+            const SizedBox(height: 26),
+            _section('Mis estadísticas', Icons.query_stats, accent),
+            const SizedBox(height: 10),
+            if (statistics.isEmpty)
+              const _EmptyPanel(
+                message:
+                    'Tus estadísticas aparecerán cuando se registren partidos.',
+              )
+            else
+              _statisticsCard(statistics, accent),
+            const SizedBox(height: 26),
+            _section(
+              'Mi situación actual',
+              Icons.medical_information_outlined,
+              accent,
+            ),
+            const SizedBox(height: 10),
+            if (injuries.isEmpty)
+              const _EmptyPanel(message: 'No hay lesiones activas registradas.')
+            else
+              ...injuries.map(
+                (injury) => _injuryCard(injury, accent, showPrivate: false),
+              ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _playerIdentity(
+    Map<String, dynamic> player,
+    AuthController auth,
+    Color accent,
+  ) => _DataCard(
+    icon: Icons.person,
+    accent: accent,
+    title: player['nombre'] as String? ?? auth.firstName,
+    subtitle:
+        '${player['numero'] == null ? 'Sin dorsal' : 'Dorsal ${player['numero']}'} · '
+        '${_labelPosition(player['posicion'])} · ${auth.universityName}',
+    trailing: player['disponible'] == true ? 'Disponible' : 'No disponible',
+  );
+
+  Widget _playerCard(
+    Map<String, dynamic> player,
+    List<Map<String, dynamic>> injuries,
+    Color accent, {
+    required bool showPrivate,
+  }) {
+    final injury = injuries
+        .where((item) => item['id_jugador'] == player['id_jugador'])
+        .firstOrNull;
+    final availability = player['estado'] != 'activo'
+        ? 'Inactivo'
+        : player['disponible'] == true
+        ? 'Disponible'
+        : injury == null
+        ? 'No disponible'
+        : '${injury['tipo']} · ${injury['dias_restantes']} días';
+    final privateInfo = showPrivate
+        ? [
+            player['telefono'],
+            player['tipo_sangre'],
+            player['alergias'],
+          ].whereType<String>().where((value) => value.isNotEmpty).join(' · ')
+        : '';
+    return _DataCard(
+      icon: Icons.person_outline,
+      accent: accent,
+      title: '#${player['numero']} ${player['nombre']}',
+      subtitle: [
+        _labelPosition(player['posicion']),
+        availability,
+        if (privateInfo.isNotEmpty) privateInfo,
+      ].join(' · '),
+      trailing: availability,
+    );
+  }
+
+  Widget _trainingCard(
+    Map<String, dynamic> training,
+    Color accent,
+  ) => _DataCard(
+    icon: Icons.event_available,
+    accent: accent,
+    title: training['tipo'] as String? ?? 'Entrenamiento',
+    subtitle:
+        '${_formatDate(training['fecha_hora'])} · ${training['duracion_min']} min · '
+        '${training['sede'] ?? 'Sede por confirmar'}',
+    trailing: training['seleccion'] as String? ?? '',
+  );
+
+  Widget _matchList(List<Map<String, dynamic>> matches, Color accent) {
+    if (matches.isEmpty) {
+      return const _EmptyPanel(
+        message: 'No hay partidos registrados para esta selección.',
+      );
+    }
+    return Column(
+      children: matches
+          .take(8)
+          .map((match) => _matchCard(match, accent))
+          .toList(),
+    );
+  }
+
+  Widget _matchCard(Map<String, dynamic> match, Color accent) => _DataCard(
+    icon: Icons.sports_basketball,
+    accent: accent,
+    title: '${match['seleccion_local']} vs ${match['seleccion_visita']}',
+    subtitle:
+        '${match['torneo']} · ${_formatDate(match['fecha_hora'])} · ${match['sede']}',
+    trailing: match['estado'] == 'finalizado'
+        ? '${match['marcador_local']} - ${match['marcador_visita']}'
+        : 'Programado',
+  );
+
+  Widget _routineCard(Map<String, dynamic> routine, Color accent) => _DataCard(
+    icon: Icons.fitness_center,
+    accent: accent,
+    title: routine['descripcion'] as String? ?? 'Rutina',
+    subtitle:
+        'Carga ${routine['carga']}/10 · Desde ${_formatDate(routine['fecha_inicio'])}'
+        '${routine['fecha_fin'] == null ? '' : ' · Hasta ${_formatDate(routine['fecha_fin'])}'}',
+    trailing: 'Activa',
+  );
+
+  Widget _injuryCard(
+    Map<String, dynamic> injury,
+    Color accent, {
+    required bool showPrivate,
+  }) => _DataCard(
+    icon: Icons.healing_outlined,
+    accent: accent,
+    title: '${injury['tipo']} · ${injury['jugador'] ?? 'Mi lesión'}',
+    subtitle:
+        '${injury['dias_restantes']} días restantes'
+        '${showPrivate && injury['observacion'] != null ? ' · ${injury['observacion']}' : ''}',
+    trailing: 'Activa',
+  );
+
+  Widget _statisticsCard(List<Map<String, dynamic>> statistics, Color accent) {
+    final labels = <String, String>{
+      'puntos': 'Puntos',
+      'rebotes': 'Rebotes',
+      'asistencias': 'Asistencias',
+      'robos': 'Robos',
+      'bloqueos': 'Bloqueos',
+      'minutos': 'Minutos',
+      'faltas': 'Faltas',
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Wrap(
+          spacing: 18,
+          runSpacing: 14,
+          children: statistics.map((stat) {
+            final metric = stat['metrica'] as String? ?? '';
+            return SizedBox(
+              width: 96,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${stat['total']}',
+                    style: AppTheme.scoreboard.copyWith(
+                      color: accent,
+                      fontSize: 25,
+                    ),
+                  ),
+                  Text(
+                    labels[metric] ?? metric,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _section(String title, IconData icon, Color accent) => Row(
+    children: [
+      Icon(icon, color: accent, size: 21),
+      const SizedBox(width: 9),
+      Expanded(
+        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+      ),
+    ],
+  );
+
+  DateTime? _date(Object? value) {
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
+  }
+
+  String _formatDate(Object? value) {
+    final date = _date(value);
+    if (date == null) return 'Fecha por confirmar';
+    final local = date.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '$day/$month · $hour:$minute';
+  }
+
+  Map<String, dynamic>? _nextMatch(List<Map<String, dynamic>> matches) {
+    final upcoming =
+        matches.where((match) {
+          final date = _date(match['fecha_hora']);
+          return match['estado'] == 'programado' &&
+              date != null &&
+              date.isAfter(DateTime.now());
+        }).toList()..sort(
+          (a, b) => _date(a['fecha_hora'])!.compareTo(_date(b['fecha_hora'])!),
+        );
+    return upcoming.firstOrNull;
+  }
+
+  List<Map<String, dynamic>> _maps(Object? value) =>
+      (value as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+
+  String _labelPosition(Object? value) => switch (value) {
+    'ala_pivot' => 'Ala-pívot',
+    'pivot' => 'Pívot',
+    'base' => 'Base',
+    'escolta' => 'Escolta',
+    'alero' => 'Alero',
+    _ => 'Posición por asignar',
+  };
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.accent,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => DashboardStatCard(
+    icon: icon,
+    label: label,
+    value: value,
+    detail: 'Datos actuales de la base',
+    color: accent,
+    tag: UniTag('ACTUAL', color: accent, icon: Icons.sync),
+  );
+}
+
+class _DataCard extends StatelessWidget {
+  const _DataCard({
+    required this.icon,
+    required this.accent,
+    required this.title,
+    required this.subtitle,
+    required this.trailing,
+  });
+
+  final IconData icon;
+  final Color accent;
+  final String title;
+  final String subtitle;
+  final String trailing;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(
+      leading: CircleAvatar(
+        backgroundColor: accent.withValues(alpha: 0.1),
+        child: Icon(icon, color: accent, size: 20),
+      ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(subtitle),
+      trailing: trailing.isEmpty
+          ? null
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 105),
+              child: Text(
+                trailing,
+                textAlign: TextAlign.end,
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: accent),
+              ),
+            ),
+      isThreeLine: subtitle.length > 58,
+    ),
+  );
+}
+
+class _EmptyPanel extends StatelessWidget {
+  const _EmptyPanel({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline, color: UniColors.inkSoft),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(message, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ErrorPanel extends StatelessWidget {
+  const _ErrorPanel({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(message, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Volver a intentar'),
+          ),
+        ],
+      ),
+    ),
+  );
+}

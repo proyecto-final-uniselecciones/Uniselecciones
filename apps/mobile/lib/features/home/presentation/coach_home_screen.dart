@@ -63,7 +63,7 @@ class CoachHomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 34),
+          const DashboardSectionGap(),
 
           // --- Disponibilidad y siguiente partido -----------------------
           const DashboardSectionTitle(
@@ -184,7 +184,7 @@ class CoachHomeScreen extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 34),
+          const DashboardSectionGap(),
 
           // --- Módulos futuros ------------------------------------------
           const DashboardSectionTitle(

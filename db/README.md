@@ -119,6 +119,16 @@ sin réplica lo deja desactivado.
 de sesión se crean en el despliegue con secretos externos y heredan esos roles.
 El catálogo se basa en el [directorio de instituciones afiliadas de ANUIES](https://www.anuies.mx/instituciones-afiliadas/).
 
+La migración `07_clave_temporal.sql` agrega el indicador requerido para que las
+cuentas creadas por una institución cambien su contraseña temporal al entrar.
+Aplicarla una vez en cada nodo que ya tenga el esquema:
+
+```powershell
+psql -h localhost -p 5432 -U uniselecciones -d uniselecciones -f db/07_clave_temporal.sql
+psql -h localhost -p 5433 -U uniselecciones -d uniselecciones -f db/07_clave_temporal.sql
+psql -h localhost -p 5434 -U uniselecciones -d uniselecciones -f db/07_clave_temporal.sql
+```
+
 ## Cuentas sintéticas de prueba
 
 `04_datos_demo.sql` crea la universidad UAA con ID estable `1001` si aún no
