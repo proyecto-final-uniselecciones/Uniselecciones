@@ -5,6 +5,23 @@ import 'package:provider/provider.dart';
 import '../../../app/auth_controller.dart';
 import '../../../app/theme.dart';
 
+/// Breakpoints compartidos para mantener la misma adaptación en los tres paneles.
+class UniResponsive {
+  const UniResponsive._();
+
+  static const phone = 600.0;
+  static const desktop = 1024.0;
+
+  static bool isPhone(double width) => width < phone;
+  static bool isDesktop(double width) => width >= desktop;
+
+  static double pagePadding(double width) => isPhone(width)
+      ? 14
+      : isDesktop(width)
+      ? 32
+      : 24;
+}
+
 // =====================================================================
 //  Componentes compartidos de los paneles de UniSelecciones
 //
@@ -117,11 +134,16 @@ class UniTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: icon == null ? 9 : 8, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: icon == null ? 9 : 8,
+        vertical: 4,
+      ),
       decoration: BoxDecoration(
         color: filled ? color : color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(6),
-        border: filled ? null : Border.all(color: color.withValues(alpha: 0.35)),
+        border: filled
+            ? null
+            : Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -167,33 +189,35 @@ class RoleDashboardShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isPhone = UniResponsive.isPhone(screenWidth);
 
     return Scaffold(
       backgroundColor: UniColors.canvas,
       appBar: AppBar(
-        titleSpacing: 20,
+        titleSpacing: isPhone ? 12 : 20,
         title: const UniBrandMark(compact: true),
         actions: [
-          // El rol se muestra siempre: es el dato que explica por qué la
-          // persona ve este panel y no otro.
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: accentColor,
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Text(
-              roleTitle.toUpperCase(),
-              style: const TextStyle(
-                fontFamily: UniFonts.display,
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-                letterSpacing: 1.3,
-                color: Colors.white,
+          if (!isPhone) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: accentColor,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                roleTitle.toUpperCase(),
+                style: const TextStyle(
+                  fontFamily: UniFonts.display,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  letterSpacing: 1.3,
+                  color: Colors.white,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
+            const SizedBox(width: 8),
+          ],
           IconButton(
             tooltip: 'Cerrar sesión',
             onPressed: () {
@@ -203,7 +227,7 @@ class RoleDashboardShell extends StatelessWidget {
             icon: const Icon(Icons.logout, size: 20),
             color: UniColors.onNavySoft,
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: isPhone ? 4 : 10),
         ],
       ),
       body: SingleChildScrollView(
@@ -221,7 +245,12 @@ class RoleDashboardShell extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1180),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+                  padding: EdgeInsets.fromLTRB(
+                    UniResponsive.pagePadding(screenWidth),
+                    isPhone ? 22 : 28,
+                    UniResponsive.pagePadding(screenWidth),
+                    20,
+                  ),
                   child: child,
                 ),
               ),
@@ -254,6 +283,8 @@ class _RoleHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isPhone = UniResponsive.isPhone(screenWidth);
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -282,7 +313,12 @@ class _RoleHeader extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1180),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 30, 20, 34),
+                padding: EdgeInsets.fromLTRB(
+                  UniResponsive.pagePadding(screenWidth),
+                  isPhone ? 24 : 30,
+                  UniResponsive.pagePadding(screenWidth),
+                  isPhone ? 26 : 34,
+                ),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final narrow = constraints.maxWidth < 620;
@@ -314,8 +350,15 @@ class _RoleHeader extends StatelessWidget {
                         const SizedBox(height: 14),
                         Text(
                           'Hola, $firstName',
-                          style: Theme.of(context).textTheme.displaySmall
-                              ?.copyWith(color: UniColors.onNavy),
+                          style:
+                              (isPhone
+                                      ? Theme.of(context)
+                                            .textTheme
+                                            .headlineMedium
+                                      : Theme.of(context)
+                                            .textTheme
+                                            .displaySmall)
+                                  ?.copyWith(color: UniColors.onNavy),
                         ),
                         const SizedBox(height: 10),
                         ConstrainedBox(
@@ -367,8 +410,8 @@ class _RoleHeader extends StatelessWidget {
                     );
 
                     final badge = Container(
-                      width: 92,
-                      height: 92,
+                      width: isPhone ? 76 : 92,
+                      height: isPhone ? 76 : 92,
                       decoration: BoxDecoration(
                         color: accentColor,
                         borderRadius: BorderRadius.circular(24),
@@ -380,13 +423,21 @@ class _RoleHeader extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: Icon(icon, size: 48, color: Colors.white),
+                      child: Icon(
+                        icon,
+                        size: isPhone ? 40 : 48,
+                        color: Colors.white,
+                      ),
                     );
 
                     if (narrow) {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [badge, const SizedBox(height: 22), identity],
+                        children: [
+                          badge,
+                          SizedBox(height: isPhone ? 18 : 22),
+                          identity,
+                        ],
                       );
                     }
                     return Row(
@@ -417,10 +468,14 @@ class _DashboardFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ok = connected == true;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     return Container(
       width: double.infinity,
       color: UniColors.navy900,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      padding: EdgeInsets.symmetric(
+        horizontal: UniResponsive.pagePadding(screenWidth),
+        vertical: 18,
+      ),
       child: Center(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -468,41 +523,71 @@ class DashboardSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 4,
-          height: description == null ? 24 : 42,
-          margin: const EdgeInsets.only(top: 2, right: 12),
-          decoration: BoxDecoration(
-            color: accent,
-            borderRadius: BorderRadius.circular(2),
-          ),
+        Text(
+          title.toUpperCase(),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(letterSpacing: 0.6),
         ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title.toUpperCase(),
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(letterSpacing: 0.6),
-              ),
-              if (description != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  description!,
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: UniColors.inkSoft),
-                ),
-              ],
-            ],
+        if (description != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            description!,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: UniColors.inkSoft),
           ),
-        ),
-        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+        ],
       ],
     );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackTrailing = trailing != null && constraints.maxWidth < 520;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 4,
+              height: description == null ? 24 : 42,
+              margin: const EdgeInsets.only(top: 2, right: 12),
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  heading,
+                  if (stackTrailing) ...[
+                    const SizedBox(height: 10),
+                    Align(alignment: Alignment.centerRight, child: trailing!),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null && !stackTrailing) ...[
+              const SizedBox(width: 12),
+              trailing!,
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Separación entre bloques del panel; compacta en pantallas de teléfono.
+class DashboardSectionGap extends StatelessWidget {
+  const DashboardSectionGap({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = UniResponsive.isPhone(MediaQuery.sizeOf(context).width);
+    return SizedBox(height: phone ? 26 : 34);
   }
 }
 
@@ -528,15 +613,16 @@ class DashboardGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        final itemSpacing = UniResponsive.isPhone(width) ? 12.0 : spacing;
         var columns = (width / minItemWidth).floor();
         if (columns < 1) columns = 1;
         if (columns > children.length) columns = children.length;
         if (columns < 1) columns = 1;
-        final itemWidth = (width - spacing * (columns - 1)) / columns;
+        final itemWidth = (width - itemSpacing * (columns - 1)) / columns;
 
         return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
+          spacing: itemSpacing,
+          runSpacing: itemSpacing,
           children: [
             for (final child in children)
               SizedBox(width: itemWidth, child: child),
@@ -785,7 +871,11 @@ class UniMatchCard extends StatelessWidget {
               children: [
                 _TeamRow(name: localName, score: localScore, isLocal: true),
                 const SizedBox(height: 10),
-                _TeamRow(name: visitorName, score: visitorScore, isLocal: false),
+                _TeamRow(
+                  name: visitorName,
+                  score: visitorScore,
+                  isLocal: false,
+                ),
                 const SizedBox(height: 14),
                 const Divider(color: UniColors.navy600),
                 const SizedBox(height: 10),
@@ -847,7 +937,11 @@ class UniMatchCard extends StatelessWidget {
 }
 
 class _TeamRow extends StatelessWidget {
-  const _TeamRow({required this.name, required this.score, required this.isLocal});
+  const _TeamRow({
+    required this.name,
+    required this.score,
+    required this.isLocal,
+  });
 
   final String name;
   final String? score;

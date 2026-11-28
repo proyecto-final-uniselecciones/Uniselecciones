@@ -4,7 +4,7 @@ import logging
 from typing import Annotated
 
 import psycopg
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 from psycopg.rows import dict_row
@@ -28,6 +28,7 @@ def _unauthorized() -> HTTPException:
 
 
 def get_current_user(
+    request: Request,
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,
         Depends(_bearer_scheme),
@@ -70,6 +71,7 @@ def get_current_user(
                            a.correo,
                            a.rol::text AS rol,
                            a.activo,
+                           a.requiere_cambio_clave,
                            u.nombre AS universidad
                       FROM uniselecciones.usuario AS a
                       JOIN uniselecciones.universidad AS u
@@ -102,11 +104,21 @@ def get_current_user(
     if account["correo"].casefold() != email.casefold() or account["rol"] != role:
         raise _unauthorized()
 
-    return AuthenticatedUser(
+    current_user = AuthenticatedUser(
         id_usuario=account["id_usuario"],
         id_univ=account["id_univ"],
         nombre_completo=account["nombre_completo"],
         correo=account["correo"],
         rol=account["rol"],
         universidad=account["universidad"],
+        requiere_cambio_clave=account.get("requiere_cambio_clave", False),
     )
+    if current_user.requiere_cambio_clave and not (
+        request.method == "POST"
+        and request.url.path.rstrip("/").endswith("/auth/change-password")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cambia tu contraseña temporal antes de continuar.",
+        )
+    return current_user

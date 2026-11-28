@@ -18,3 +18,6 @@ build/
 
 # Certificados y llaves TLS locales
 /certs/
+
+# Imágenes y artefactos temporales generados al revisar PDFs
+/tmp/pdfs/

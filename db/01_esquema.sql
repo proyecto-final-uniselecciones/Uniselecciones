@@ -103,9 +103,15 @@ CREATE TABLE IF NOT EXISTS usuario (
     hash_clave text NOT NULL CHECK (hash_clave LIKE '$argon2id$%'),
     rol rol_usuario NOT NULL,
     activo boolean NOT NULL DEFAULT true,
+    requiere_cambio_clave boolean NOT NULL DEFAULT false,
     creado_en timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_usuario_id_universidad UNIQUE (id_usuario, id_univ)
 );
+
+-- Las cuentas creadas por la institución deben reemplazar su clave temporal
+-- en el primer acceso, sin agregar otra tabla al modelo de 12 tablas.
+ALTER TABLE usuario
+    ADD COLUMN IF NOT EXISTS requiere_cambio_clave boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS seleccion (
     id_seleccion bigint PRIMARY KEY DEFAULT nextval('seq_seleccion'),

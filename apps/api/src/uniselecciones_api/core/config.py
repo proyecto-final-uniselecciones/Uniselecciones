@@ -13,6 +13,15 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 def _database_url() -> str:
     """Construye la conexión PostgreSQL con la configuración TLS indicada."""
+    region = os.getenv("APP_REGION_NODO", "AGS").strip().upper()
+    port_names = {
+        "AGS": ("PG_AGS_PORT", "5432"),
+        "JAL": ("PG_JALISCO_PORT", "5433"),
+        "ZAC": ("PG_ZACATECAS_PORT", "5434"),
+    }
+    if region not in port_names:
+        raise RuntimeError("APP_REGION_NODO debe ser AGS, JAL o ZAC.")
+
     sslmode = os.getenv("API_DB_SSLMODE", "prefer").strip().lower()
 
     allowed_modes = {
@@ -58,6 +67,7 @@ def _database_url() -> str:
         )
 
     password = os.getenv("API_DB_PASSWORD") or os.getenv("POSTGRES_PASSWORD", "")
+    port_variable, default_port = port_names[region]
 
     if not password or password.startswith("replace_with_"):
         raise RuntimeError(
@@ -66,7 +76,7 @@ def _database_url() -> str:
 
     return make_conninfo(
         host=os.getenv("API_DB_HOST", "127.0.0.1"),
-        port=os.getenv("PG_AGS_PORT", "5432"),
+        port=os.getenv(port_variable, default_port),
         user=os.getenv("API_DB_USER") or os.getenv("POSTGRES_USER", "uniselecciones"),
         password=password,
         dbname=os.getenv("POSTGRES_DB", "uniselecciones"),
@@ -112,6 +122,13 @@ def _enforce_cp() -> bool:
     return value == "true"
 
 
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.getenv(name, str(default)).strip().lower()
+    if value not in {"true", "false"}:
+        raise RuntimeError(f"{name} debe ser true o false.")
+    return value == "true"
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str
@@ -121,6 +138,15 @@ class Settings:
     cripto_key: str
     matricula_key: str
     enforce_cp: bool
+    mail_smtp_host: str = "127.0.0.1"
+    mail_smtp_port: int = 1025
+    mail_smtp_username: str = ""
+    mail_smtp_password: str = ""
+    mail_smtp_starttls: bool = False
+    mail_smtp_ssl: bool = False
+    mail_smtp_timeout_seconds: int = 10
+    mail_from_address: str = "no-reply@uniselecciones.local"
+    mail_from_name: str = "UniSelecciones"
     jwt_issuer: str = "uniselecciones-api"
 
 
@@ -132,4 +158,15 @@ settings = Settings(
     cripto_key=_required_key("APP_CRIPTO_KEY"),
     matricula_key=_required_key("APP_MATRICULA_KEY"),
     enforce_cp=_enforce_cp(),
+    mail_smtp_host=os.getenv("MAIL_SMTP_HOST", "127.0.0.1").strip(),
+    mail_smtp_port=int(os.getenv("MAIL_SMTP_PORT", "1025")),
+    mail_smtp_username=os.getenv("MAIL_SMTP_USERNAME", "").strip(),
+    mail_smtp_password=os.getenv("MAIL_SMTP_PASSWORD", ""),
+    mail_smtp_starttls=_env_bool("MAIL_SMTP_STARTTLS"),
+    mail_smtp_ssl=_env_bool("MAIL_SMTP_SSL"),
+    mail_smtp_timeout_seconds=int(os.getenv("MAIL_SMTP_TIMEOUT_SECONDS", "10")),
+    mail_from_address=os.getenv(
+        "MAIL_FROM_ADDRESS", "no-reply@uniselecciones.local"
+    ).strip(),
+    mail_from_name=os.getenv("MAIL_FROM_NAME", "UniSelecciones").strip(),
 )

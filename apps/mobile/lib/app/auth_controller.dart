@@ -35,6 +35,7 @@ class AuthController extends ChangeNotifier {
   bool get isCheckingDatabase => _isCheckingDatabase;
   bool? get databaseConnected => _databaseConnected;
   bool get isAuthenticated => _accessToken != null && _user != null;
+  bool get requiresPasswordChange => _user?['requiere_cambio_clave'] == true;
 
   String get firstName {
     final name = (_user?['nombre_completo'] as String? ?? '').trim();
@@ -110,7 +111,6 @@ class AuthController extends ChangeNotifier {
     required String email,
     required String password,
     required int universityId,
-    required String role,
   }) {
     return _sendAuth(
       path: '/auth/register',
@@ -119,9 +119,95 @@ class AuthController extends ChangeNotifier {
         'email': email.trim(),
         'password': password,
         'id_univ': universityId,
-        'rol': role,
+        'rol': 'institucion',
       },
     );
+  }
+
+  Future<Map<String, dynamic>> getAuthenticated(String path) async {
+    final response = await _client
+        .get(Uri.parse('$_apiBaseUrl$path'), headers: _authorizationHeaders)
+        .timeout(const Duration(seconds: 15));
+    return _readAuthenticatedResponse(response);
+  }
+
+  Future<Map<String, dynamic>> postAuthenticated(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _client
+        .post(
+          Uri.parse('$_apiBaseUrl$path'),
+          headers: _authorizationHeaders,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 20));
+    return _readAuthenticatedResponse(response);
+  }
+
+  Future<Map<String, dynamic>> patchAuthenticated(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _client
+        .patch(
+          Uri.parse('$_apiBaseUrl$path'),
+          headers: _authorizationHeaders,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 15));
+    return _readAuthenticatedResponse(response);
+  }
+
+  Future<Map<String, dynamic>> putAuthenticated(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _client
+        .put(
+          Uri.parse('$_apiBaseUrl$path'),
+          headers: _authorizationHeaders,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 20));
+    return _readAuthenticatedResponse(response);
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await postAuthenticated('/auth/change-password', {
+      'clave_actual': currentPassword,
+      'clave_nueva': newPassword,
+    });
+    final user = _user;
+    if (user != null) {
+      _user = {...user, 'requiere_cambio_clave': false};
+      notifyListeners();
+    }
+  }
+
+  Map<String, String> get _authorizationHeaders {
+    final token = _accessToken;
+    if (token == null) {
+      throw const ApiRequestException('Inicia sesión primero.');
+    }
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer $token',
+    };
+  }
+
+  Map<String, dynamic> _readAuthenticatedResponse(http.Response response) {
+    final payload = _decodeJson(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiRequestException(
+        _detailMessage(payload) ??
+            'La API no pudo completar la solicitud (${response.statusCode}).',
+      );
+    }
+    return payload ?? <String, dynamic>{};
   }
 
   Future<bool> _sendAuth({
@@ -229,4 +315,13 @@ class AuthController extends ChangeNotifier {
     'jugador' => 'Jugador',
     _ => 'Cuenta',
   };
+}
+
+class ApiRequestException implements Exception {
+  const ApiRequestException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

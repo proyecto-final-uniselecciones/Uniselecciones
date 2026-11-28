@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
@@ -63,7 +64,13 @@ class InstitutionHomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 34),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: () => context.push('/institution-management'),
+            icon: const Icon(Icons.manage_accounts_outlined),
+            label: const Text('ADMINISTRAR EQUIPOS Y CUENTAS'),
+          ),
+          const DashboardSectionGap(),
 
           // --- Calendario de la jornada ---------------------------------
           const DashboardSectionTitle(
@@ -109,7 +116,7 @@ class InstitutionHomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 34),
+          const DashboardSectionGap(),
 
           // --- Sedes -----------------------------------------------------
           const DashboardSectionTitle(
@@ -146,7 +153,7 @@ class InstitutionHomeScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 34),
+          const DashboardSectionGap(),
 
           // --- Módulos futuros ------------------------------------------
           const DashboardSectionTitle(
