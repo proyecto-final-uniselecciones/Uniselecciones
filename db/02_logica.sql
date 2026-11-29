@@ -24,6 +24,36 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION fn_validar_region_usuario()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = uniselecciones, pg_catalog
+AS $$
+DECLARE
+    v_region region_universitaria;
+    v_region_nodo text := UPPER(NULLIF(current_setting('app.region_nodo', true), ''));
+BEGIN
+    IF v_region_nodo IS NULL THEN
+        RAISE EXCEPTION 'Debe configurar app.region_nodo antes de guardar usuarios'
+            USING ERRCODE = '55000';
+    END IF;
+
+    v_region := fn_region_de_universidad(NEW.id_univ);
+    IF v_region::text <> v_region_nodo THEN
+        RAISE EXCEPTION 'Este nodo (%) no almacena usuarios de la región %',
+            v_region_nodo, v_region
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS usuario_region ON usuario;
+CREATE TRIGGER usuario_region
+    BEFORE INSERT OR UPDATE OF id_univ ON usuario
+    FOR EACH ROW
+    EXECUTE FUNCTION fn_validar_region_usuario();
+
 CREATE OR REPLACE FUNCTION fn_puntos_jugador(p_id_jugador bigint)
 RETURNS numeric
 LANGUAGE sql
@@ -679,6 +709,51 @@ BEGIN
 END;
 $$;
 
+-- Fragmentación vertical lógica de jugador. La llave común permite
+-- reconstruir la fila; las columnas privadas permanecen cifradas en la tabla.
+CREATE OR REPLACE VIEW v_jugador_deportivo AS
+SELECT id_jugador,
+       id_seleccion,
+       nombre,
+       posicion,
+       numero,
+       estado,
+       disponible
+  FROM jugador;
+
+CREATE OR REPLACE VIEW v_jugador_privado AS
+SELECT id_jugador,
+       id_usuario,
+       matricula_hmac,
+       matricula_cif,
+       fecha_nac_cif,
+       telefono_cif,
+       contacto_emergencia_cif,
+       tipo_sangre_cif,
+       alergias_cif
+  FROM jugador;
+
+-- Directorio lógico idéntico en cada nodo: el catálogo de universidades se
+-- replica, mientras los datos operativos pertenecen al nodo de su región.
+CREATE OR REPLACE VIEW v_directorio_fragmentos AS
+WITH nodos (region, nodo, variable_puerto, id_inicio, id_fin) AS (
+    VALUES
+        ('AGS'::region_universitaria, 'pg_ags'::text, 'PG_AGS_PORT'::text, 1000000::bigint, 1999999::bigint),
+        ('JAL'::region_universitaria, 'pg_jalisco'::text, 'PG_JALISCO_PORT'::text, 2000000::bigint, 2999999::bigint),
+        ('ZAC'::region_universitaria, 'pg_zacatecas'::text, 'PG_ZACATECAS_PORT'::text, 3000000::bigint, 3999999::bigint)
+)
+SELECT u.id_univ,
+       u.region,
+       n.nodo,
+       n.variable_puerto,
+       n.id_inicio,
+       n.id_fin
+  FROM universidad AS u
+  JOIN nodos AS n ON n.region = u.region;
+
+COMMENT ON VIEW v_directorio_fragmentos IS
+    'Asignación id_univ/región al nodo primario; host y puerto se resuelven en el despliegue.';
+
 CREATE OR REPLACE VIEW v_plantilla AS
 SELECT s.id_univ,
        j.id_seleccion,
@@ -687,7 +762,7 @@ SELECT s.id_univ,
        j.posicion,
        j.numero,
        j.disponible
-  FROM jugador AS j
+  FROM v_jugador_deportivo AS j
   JOIN seleccion AS s ON s.id_seleccion = j.id_seleccion
  WHERE j.estado = 'activo';
 
@@ -698,7 +773,7 @@ SELECT s.id_univ,
        j.posicion,
        j.numero,
        j.disponible
-  FROM jugador AS j
+  FROM v_jugador_deportivo AS j
   JOIN seleccion AS s ON s.id_seleccion = j.id_seleccion;
 
 CREATE OR REPLACE VIEW v_estadistica_analitica AS

@@ -116,11 +116,78 @@ otras al catálogo si hace falta.
 
 ## Rangos de identificadores por nodo
 
-`01_esquema.sql` acepta `id_inicio` de `psql` y crea secuencias para los
-registros locales. Usa `1000000` para AGS, `2000000` para JAL y `3000000` para
-ZAC. Si no se pasa el parámetro, se usa AGS. Los catálogos replicados
+`01_esquema.sql` acepta `id_inicio` de `psql` y limita las secuencias locales
+al bloque de un millón de IDs que inicia ahí. Usa `1000000` para AGS,
+`2000000` para JAL y `3000000` para ZAC. Si no se pasa el parámetro, se usa
+AGS. Los catálogos replicados
 (`universidad`, `sede`, `torneo`) reciben IDs explícitos e idénticos en los tres
 nodos; así sus llaves foráneas siguen siendo válidas en todas las réplicas.
+
+## Fragmentación y directorio
+
+La fragmentación horizontal primaria usa `universidad.region` como función de
+asignación para `id_univ`. El mismo directorio se consulta en cada nodo con:
+
+```sql
+SELECT * FROM v_directorio_fragmentos ORDER BY region, id_univ;
+```
+
+| Región | Nodo lógico | Puerto local (`.env`) | IDs locales |
+|---|---|---|---:|
+| AGS | `pg_ags` | `PG_AGS_PORT` (5432 por defecto) | 1000000–1999999 |
+| JAL | `pg_jalisco` | `PG_JALISCO_PORT` (5433 por defecto) | 2000000–2999999 |
+| ZAC | `pg_zacatecas` | `PG_ZACATECAS_PORT` (5434 por defecto) | 3000000–3999999 |
+
+La vista deriva una fila por universidad del catálogo replicado y asigna su nodo
+primario por región. Los nombres de servicio y puertos son los valores locales
+de Docker Compose; en equipos remotos el host se resuelve con la configuración
+de red/VPN del despliegue.
+
+Los registros operativos se asignan así: `usuario` y `seleccion` por su
+`id_univ`; `jugador` y `entrenamiento` por la universidad de su selección;
+`checkin` por el entrenamiento (el trigger exige que el jugador pertenezca a
+esa selección); `rutina` y `lesion` por el jugador; `partido` por la selección
+local y su sede; y `estadistica` por el partido. Por eso las estadísticas de
+un jugador visitante se almacenan junto al partido local. Los triggers
+rechazan usuarios y selecciones de otra región y las relaciones derivadas
+validan localidad. `sede` se replica como catálogo, pero su región propietaria
+se obtiene de `id_univ`; `torneo` es un catálogo global replicado.
+
+| Fragmento lógico | Asignación primaria |
+|---|---|
+| `USU_x`, `SEL_x` | `id_univ` de la región `x` |
+| `JUG_DEP_x` (`v_jugador_deportivo`), `JUG_PRIV_x` (`v_jugador_privado`) | `id_univ` de la selección del jugador |
+| `ENTR_x` | Universidad de la selección del entrenamiento |
+| `CHK_x` | Universidad del entrenamiento; jugador de la misma selección |
+| `RUT_x`, `LES_x` | Universidad de la selección del jugador |
+| `PAR_x` | Universidad de la selección local |
+| `EST_x` | Universidad del partido al que pertenecen las estadísticas |
+| `UNIV`, `SEDE`, `TORNEO` | Catálogos replicados; no son fragmentos primarios |
+
+En estos nombres, `x` es `AGS`, `JAL` o `ZAC`. Los fragmentos derivados usan
+las relaciones descritas arriba para resolver la región aunque su tabla no
+almacene directamente `id_univ`.
+
+Para cada relación operativa `T`, su fragmento primario regional `T_x` contiene
+las filas cuyo propietario está asignado a `x` (`AGS`, `JAL` o `ZAC`). La
+completitud y disjunción horizontal quedan expresadas como:
+
+```text
+T = T_AGS UNION ALL T_JAL UNION ALL T_ZAC
+T_x INTERSECT T_y = ∅, para x ≠ y
+```
+
+Las tres regiones cubren todo el dominio de `region_universitaria`, así que la
+unión reconstruye `T` sin duplicar filas operativas. Los catálogos replicados
+se toman una sola vez al reconstruir el conjunto global; sus copias no se
+consideran fragmentos primarios.
+
+La fragmentación vertical lógica de `jugador` se expone como dos vistas,
+`v_jugador_deportivo` y `v_jugador_privado`. Comparten únicamente la llave
+primaria `id_jugador`; sus demás columnas son disjuntas. Un `JOIN` por esa llave
+reconstruye la fila completa sin pérdida. Las vistas no agregan tablas ni
+duplican almacenamiento, así que el modelo conserva las 12 tablas acordadas.
+`v_plantilla` y `v_jugador_seudonimo` se derivan de la proyección deportiva.
 
 ## Aplicar los scripts
 
@@ -138,7 +205,8 @@ psql -h localhost -p 5432 -U uniselecciones -d uniselecciones `
 ```
 
 Para los otros nodos, cambia el puerto e `id_inicio` por `5433`/`2000000` y
-`5434`/`3000000`. Antes de crear selecciones, cada sesión debe fijar su región:
+`5434`/`3000000`. Antes de insertar usuarios o selecciones, cada sesión debe
+fijar su región:
 
 ```sql
 SET app.region_nodo = 'AGS';

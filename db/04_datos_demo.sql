@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 SET search_path TO uniselecciones, public;
+SELECT set_config('app.region_nodo', 'AGS', false);
 
 -- Datos sintéticos únicamente para desarrollo local. No usar en producción.
 INSERT INTO universidad (id_univ, nombre, ciudad, region)

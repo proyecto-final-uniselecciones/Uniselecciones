@@ -4,6 +4,7 @@
 \else
 \set id_inicio 1000000
 \endif
+SELECT (:id_inicio)::bigint + 999999 AS id_fin \gset
 
 -- Aplica el mismo esquema en los tres nodos y permite asignar rangos de ID
 -- distintos con -v id_inicio=1000000, 2000000 o 3000000.
@@ -59,13 +60,29 @@ END
 $types$;
 
 -- Los catálogos se replican con identificadores estables cargados en los tres nodos.
-CREATE SEQUENCE IF NOT EXISTS seq_usuario AS bigint START WITH :id_inicio;
-CREATE SEQUENCE IF NOT EXISTS seq_seleccion AS bigint START WITH :id_inicio;
-CREATE SEQUENCE IF NOT EXISTS seq_jugador AS bigint START WITH :id_inicio;
-CREATE SEQUENCE IF NOT EXISTS seq_entrenamiento AS bigint START WITH :id_inicio;
-CREATE SEQUENCE IF NOT EXISTS seq_rutina AS bigint START WITH :id_inicio;
-CREATE SEQUENCE IF NOT EXISTS seq_lesion AS bigint START WITH :id_inicio;
-CREATE SEQUENCE IF NOT EXISTS seq_partido AS bigint START WITH :id_inicio;
+CREATE SEQUENCE IF NOT EXISTS seq_usuario AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_seleccion AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_jugador AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_entrenamiento AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_rutina AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_lesion AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_partido AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+
+-- También limita secuencias creadas por una versión anterior del esquema.
+ALTER SEQUENCE seq_usuario MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_seleccion MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_jugador MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_entrenamiento MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_rutina MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_lesion MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_partido MINVALUE :id_inicio MAXVALUE :id_fin;
 
 CREATE TABLE IF NOT EXISTS universidad (
     id_univ bigint PRIMARY KEY,
