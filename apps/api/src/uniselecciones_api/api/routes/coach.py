@@ -276,8 +276,8 @@ def create_injury(
                     INSERT INTO uniselecciones.lesion (
                         id_jugador, tipo, fecha, dias_baja, observacion_cif
                     )
-                    SELECT j.id_jugador, %s, %s, %s,
-                           uniselecciones.fn_cifrar(%s)
+                    SELECT j.id_jugador, uniselecciones.fn_cifrar(%s), %s, %s,
+                   uniselecciones.fn_cifrar(%s)
                       FROM uniselecciones.jugador AS j
                       JOIN uniselecciones.seleccion AS s
                         ON s.id_seleccion = j.id_seleccion
@@ -285,8 +285,9 @@ def create_injury(
                        AND j.estado = 'activo'
                        AND s.id_entrenador = %s
                        AND s.activa = true
-                    RETURNING id_lesion, id_jugador, tipo, fecha, dias_baja,
-                              estado::text AS estado
+                    RETURNING id_lesion, id_jugador,
+                      uniselecciones.fn_descifrar(tipo) AS tipo,
+                      fecha, dias_baja, estado::text AS estado
                     """,
                     (
                         request.tipo.strip(),

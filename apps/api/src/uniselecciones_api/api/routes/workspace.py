@@ -148,7 +148,8 @@ def get_workspace(
                     cursor.execute(
                         """
                         SELECT l.id_lesion, l.id_jugador, j.nombre AS jugador,
-                               l.tipo, l.fecha, l.dias_baja,
+                               uniselecciones.fn_descifrar(l.tipo) AS tipo,
+                               l.fecha, l.dias_baja,
                                GREATEST(l.fecha + l.dias_baja - CURRENT_DATE, 0)
                                    AS dias_restantes,
                                l.estado::text AS estado,

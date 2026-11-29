@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS rutina (
 CREATE TABLE IF NOT EXISTS lesion (
     id_lesion bigint PRIMARY KEY DEFAULT nextval('seq_lesion'),
     id_jugador bigint NOT NULL,
-    tipo varchar(100) NOT NULL CHECK (btrim(tipo) <> ''),
+    tipo bytea NOT NULL CHECK (octet_length(tipo) > 0),
     fecha date NOT NULL,
     dias_baja smallint NOT NULL CHECK (dias_baja > 0),
     estado estado_lesion NOT NULL DEFAULT 'activa',
