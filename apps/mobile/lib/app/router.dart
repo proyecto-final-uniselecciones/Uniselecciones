@@ -5,6 +5,7 @@ import '../features/auth/presentation/change_password_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/home/presentation/institution_management_screen.dart';
 import '../features/home/presentation/coach_management_screen.dart';
+import '../features/matches/presentation/match_calendar_screen.dart';
 
 final GoRouter appRouter = GoRouter(
   initialLocation: '/login',
@@ -33,6 +34,18 @@ final GoRouter appRouter = GoRouter(
       path: '/coach-management',
       name: 'coach-management',
       builder: (context, state) => const CoachManagementScreen(),
+    ),
+    GoRoute(
+      path: '/calendar',
+      name: 'calendar',
+      builder: (context, state) => const MatchCalendarScreen(),
+    ),
+    GoRoute(
+      path: '/calendar/:matchId',
+      name: 'match-detail',
+      builder: (context, state) => MatchDetailScreen(
+        matchId: int.tryParse(state.pathParameters['matchId'] ?? '') ?? 0,
+      ),
     ),
   ],
 );

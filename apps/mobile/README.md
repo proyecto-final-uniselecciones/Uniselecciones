@@ -8,6 +8,11 @@ permite crear una cuenta como jugador, entrenador o institución, elegir
 estado y universidad, y continuar al panel correspondiente. Cualquiera de los
 tres roles queda activo al completar el registro.
 
+Desde el panel, los tres roles pueden abrir el calendario y consultar el
+detalle de cada partido con su resultado y las estadísticas disponibles. Las
+pantallas muestran estados de carga, ausencia de datos y errores de conexión,
+con opción para volver a intentar la consulta.
+
 ## Requisitos
 
 - Flutter estable y Dart incluidos en Flutter.
