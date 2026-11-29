@@ -646,7 +646,11 @@ BEGIN
         RAISE EXCEPTION 'No existe el jugador %', p_id_jugador
             USING ERRCODE = '23503';
     END IF;
-    IF p_dias_baja <= 0 OR btrim(p_tipo) = '' THEN
+    IF p_tipo IS NULL
+        OR btrim(p_tipo) = ''
+        OR length(p_tipo) > 100
+        OR p_dias_baja IS NULL
+        OR p_dias_baja <= 0 THEN
         RAISE EXCEPTION 'El tipo de lesión y los días de baja deben ser válidos'
             USING ERRCODE = '23514';
     END IF;
@@ -662,8 +666,15 @@ BEGIN
     INSERT INTO lesion (
         id_jugador, tipo, fecha, dias_baja, estado, observacion_cif
     ) VALUES (
-        p_id_jugador, p_tipo, p_fecha, p_dias_baja, 'activa',
-        CASE WHEN p_observacion IS NULL THEN NULL ELSE fn_cifrar(p_observacion) END
+        p_id_jugador,
+        fn_cifrar(p_tipo),
+        p_fecha,
+        p_dias_baja,
+        'activa',
+        CASE
+            WHEN p_observacion IS NULL THEN NULL
+            ELSE fn_cifrar(p_observacion)
+        END
     );
 END;
 $$;

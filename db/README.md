@@ -27,8 +27,9 @@ La propuesta inicial modela 13 tablas y la segunda entrega amplía el esquema a
 reducciones:
 
 - El catálogo `deporte` se omite porque el alcance actual es solo baloncesto.
-- `tipo_lesion` se guarda como texto no vacío; no tiene atributos dependientes
-  propios en esta versión.
+- No se crea un catálogo independiente `tipo_lesion`, ya que no tiene atributos
+  dependientes propios en esta versión. El tipo de lesión se recibe como texto,
+  se cifra mediante `fn_cifrar()` y se almacena en `lesion.tipo` como `bytea`.
 - `directorio_fragmentos` se deriva de `universidad.region` y de la
   configuración de nodos del despliegue.
 - Los fragmentos deportivos y privados de `jugador` se unifican en una tabla.
@@ -71,6 +72,39 @@ La matrícula se guarda cifrada y su HMAC incluye el identificador de universida
 para que dos instituciones puedan usar matrículas coincidentes sin colisión.
 La analítica usa seudónimos HMAC, no hashes simples de IDs predecibles; configura
 `app.seudonimo_key` en la conexión que consulta las vistas de analítica.
+
+## Cifrado de datos médicos
+
+Los datos relacionados con lesiones se protegen mediante las funciones
+criptográficas de PostgreSQL proporcionadas por `pgcrypto`.
+
+La tabla `lesion` almacena los siguientes campos:
+
+| Campo | Tipo | Protección |
+|---|---|---|
+| `tipo` | `bytea NOT NULL` | Cifrado simétrico mediante `fn_cifrar()` |
+| `observacion_cif` | `bytea` | Cifrado simétrico mediante `fn_cifrar()` |
+
+El tipo de lesión se recibe como texto desde la API, pero se cifra antes de
+almacenarse. La columna `lesion.tipo` no guarda el texto original en claro.
+
+La función `fn_cifrar(text)` utiliza la clave configurada mediante
+`app.cripto_key` y devuelve el contenido cifrado como `bytea`. La función
+`fn_descifrar(bytea)` recupera el texto original cuando la conexión dispone de
+la misma clave.
+
+El procedimiento `sp_registrar_lesion` también cifra el tipo y la observación
+antes de insertarlos. Las rutas de FastAPI que registran y consultan lesiones
+utilizan `fn_cifrar()` y `fn_descifrar()` respectivamente, conservando el
+formato de texto que consume el frontend.
+
+Las consultas de lesiones mantienen los filtros de autorización por entrenador,
+selección y jugador. El descifrado se realiza al construir las respuestas de
+las rutas autorizadas.
+
+La API configura `app.cripto_key` por transacción mediante `connect_db()`. La
+clave se obtiene de `APP_CRIPTO_KEY` en el archivo `.env` local, que no debe
+incorporarse al repositorio ni compartirse.
 
 ## Catálogo para el registro
 
@@ -119,8 +153,13 @@ sin réplica lo deja desactivado.
 de sesión se crean en el despliegue con secretos externos y heredan esos roles.
 El catálogo se basa en el [directorio de instituciones afiliadas de ANUIES](https://www.anuies.mx/instituciones-afiliadas/).
 
+## Migraciones
+
+### Contraseña temporal
+
 La migración `07_clave_temporal.sql` agrega el indicador requerido para que las
 cuentas creadas por una institución cambien su contraseña temporal al entrar.
+
 Aplicarla una vez en cada nodo que ya tenga el esquema:
 
 ```powershell
@@ -128,6 +167,46 @@ psql -h localhost -p 5432 -U uniselecciones -d uniselecciones -f db/07_clave_tem
 psql -h localhost -p 5433 -U uniselecciones -d uniselecciones -f db/07_clave_temporal.sql
 psql -h localhost -p 5434 -U uniselecciones -d uniselecciones -f db/07_clave_temporal.sql
 ```
+
+### Cifrado del tipo de lesión
+
+En instalaciones nuevas, `01_esquema.sql` crea la columna `lesion.tipo` como
+`bytea NOT NULL`.
+
+En instalaciones existentes cuya columna todavía sea `varchar(100)`, se
+proporciona el migrador:
+
+`apps/api/scripts/migrate_injury_type.py`
+
+El migrador realiza la conversión de los valores existentes mediante
+`fn_cifrar()`, actualiza la restricción de contenido no vacío y comprueba que
+los registros puedan descifrarse correctamente.
+
+Está diseñado para ejecutarse en el nodo local AGS. Utiliza la cuenta
+administrativa y las variables configuradas en `.env`, requiere conexión TLS
+con `verify-full` y obtiene `APP_CRIPTO_KEY` sin mostrarla en pantalla.
+
+Desde la raíz del repositorio, primero se puede verificar el estado de la
+columna sin modificar la base de datos:
+
+```bash
+apps/api/.venv/bin/python apps/api/scripts/migrate_injury_type.py
+```
+
+Para aplicar la migración:
+
+```bash
+apps/api/.venv/bin/python apps/api/scripts/migrate_injury_type.py --apply
+```
+
+La migración se ejecuta dentro de una transacción. Si ocurre un error durante
+la conversión o la verificación, los cambios se revierten.
+
+El migrador actual está limitado al nodo AGS y no debe ejecutarse en JAL o ZAC
+sin adaptar y verificar previamente su configuración.
+
+No se deben compartir las credenciales ni las llaves criptográficas del archivo
+`.env`.
 
 ## Cuentas sintéticas de prueba
 
