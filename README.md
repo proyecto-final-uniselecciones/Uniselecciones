@@ -61,6 +61,8 @@ db/
   06_catalogo_universidades.sql Catálogo inicial de instituciones afiliadas
 .env.example                   Variables de entorno de ejemplo
 docker-compose.yml             Tres nodos PostgreSQL y MongoDB de analítica
+docker-compose.ha.yml          Standby PostgreSQL por región y recuperación
+scripts/postgres/              Alta de réplica, promoción y reincorporación
 .gitignore
 README.md
 ```
@@ -172,6 +174,84 @@ cada computadora: `ags` para S1 (PostgreSQL y MongoDB), `jalisco` para S2 o
 limita el firewall a conexiones desde la VPN. El perfil `local` sirve para
 desarrollar en una computadora; la demostración de particiones debe usar los
 tres equipos físicos descritos en `docs/DECISIONES.md`.
+
+### Standby y recuperación por región
+
+El archivo `docker-compose.ha.yml` agrega un standby físico a cada nodo
+PostgreSQL. Cada standby recibe únicamente el WAL de su primario regional; no
+se copian fragmentos médicos o personales entre regiones. El modo local usa
+los puertos `5451`, `5452` y `5453` para los standbys.
+
+Agrega al `.env` las variables `PG_*_REPLICATION_*` y `PG_*_STANDBY_PORT` del
+`.env.example`. Usa contraseñas distintas y aleatorias para cada usuario de
+replicación. En una computadora, `172.16.0.0/12` permite el tráfico entre
+contenedores del puente local. En los equipos remotos, reemplaza cada
+`PG_*_REPLICATION_CIDR` por la red/IP de la VPN que puede alcanzar ese nodo y
+mantén el firewall limitado a esa red.
+
+Para una instalación nueva, levanta el perfil elegido con ambos archivos de
+composición. Ejemplo local:
+
+```powershell
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml up -d
+```
+
+En una instalación distribuida usa `--profile ags`, `--profile jalisco` o
+`--profile zacatecas` según el equipo. Si el volumen PostgreSQL ya existía,
+primero levanta el primario con ambos archivos y actualiza su usuario de
+replicación; luego inicia el standby correspondiente. Repite en cada nodo:
+
+```powershell
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml up -d pg_ags
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml exec -u postgres pg_ags bash /usr/local/bin/configure-replication.sh
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml up -d pg_ags_standby
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml restart pg_ags
+```
+
+Sustituye `pg_ags`/`pg_ags_standby` por `pg_jalisco`/`pg_jalisco_standby` o
+`pg_zacatecas`/`pg_zacatecas_standby` en los otros equipos. El script es
+idempotente. No borres los volúmenes existentes: el standby obtiene su copia
+inicial con `pg_basebackup`.
+
+Comprueba la réplica en el primario:
+
+```sql
+SELECT application_name, state, sync_state
+FROM pg_stat_replication;
+```
+
+Debe aparecer el standby regional en estado `streaming` y sincronización
+`sync`. En el standby, `SELECT pg_is_in_recovery();` debe devolver `true`.
+
+#### Prueba controlada de pérdida y recuperación
+
+Realiza esta prueba con datos sintéticos y durante una ventana sin uso. Ejemplo
+para AGS:
+
+```powershell
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml stop pg_ags
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml exec -u postgres pg_ags_standby bash /usr/local/bin/promote-standby.sh
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml exec -u postgres pg_ags_standby psql -U uniselecciones -d uniselecciones -c "SELECT pg_is_in_recovery();"
+```
+
+La última consulta debe devolver `false`. La promoción es manual: detén o aísla
+el primario anterior primero para evitar dos primarios activos. Actualiza el
+destino de conexión de la API para apuntar al standby promovido. Para
+reincorporar el primario anterior, ejecútalo detenido:
+
+```powershell
+docker compose --profile ha-maintenance --env-file .env -f docker-compose.yml -f docker-compose.ha.yml run --rm --no-deps rejoin_ags
+docker compose --profile local --env-file .env -f docker-compose.yml -f docker-compose.ha.yml up -d pg_ags
+```
+
+El servicio `rejoin_ags` usa `pg_rewind` y rechaza ejecutarse si el primario
+anterior aún está activo. Cuando vuelva a aparecer en `pg_stat_replication`,
+activa la sincronización en el nuevo primario con:
+
+```sql
+ALTER SYSTEM SET synchronous_standby_names = 'FIRST 1 (ags_primary)';
+SELECT pg_reload_conf();
+```
 
 ## Aplicación Flutter
 
