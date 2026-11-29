@@ -385,8 +385,13 @@ def record_match_result(
                       JOIN uniselecciones.seleccion AS s
                         ON s.id_seleccion = j.id_seleccion
                      WHERE s.id_entrenador = %s
+                       AND s.id_seleccion IN (%s, %s)
                     """,
-                    (current_user.id_usuario,),
+                    (
+                        current_user.id_usuario,
+                        match["id_sel_local"],
+                        match["id_sel_visita"],
+                    ),
                 )
                 owned_player_ids = {row["id_jugador"] for row in cursor.fetchall()}
                 if any(
