@@ -4,7 +4,7 @@ import logging
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from psycopg.rows import dict_row
 
 from uniselecciones_api.core.database import connect_db
@@ -223,6 +223,133 @@ def get_workspace(
         "rutinas": routines,
         "estadisticas": statistics,
     }
+
+
+@router.get(
+    "/partidos/{match_id}",
+    summary="Consultar resultado y estadísticas de un partido",
+)
+def get_match_detail(
+    match_id: Annotated[int, Path(gt=0)],
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> dict[str, object]:
+    """Devuelve el detalle de un partido visible para el rol autenticado."""
+    try:
+        with connect_db() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                if current_user.rol == "institucion":
+                    cursor.execute(
+                        """
+                        SELECT id_seleccion
+                          FROM uniselecciones.seleccion
+                         WHERE id_univ = %s
+                         ORDER BY id_seleccion
+                        """,
+                        (current_user.id_univ,),
+                    )
+                elif current_user.rol == "entrenador":
+                    cursor.execute(
+                        """
+                        SELECT id_seleccion
+                          FROM uniselecciones.seleccion
+                         WHERE id_entrenador = %s
+                         ORDER BY id_seleccion
+                        """,
+                        (current_user.id_usuario,),
+                    )
+                else:
+                    cursor.execute(
+                        """
+                        SELECT id_seleccion
+                          FROM uniselecciones.jugador
+                         WHERE id_usuario = %s
+                        """,
+                        (current_user.id_usuario,),
+                    )
+
+                selection_ids = [row["id_seleccion"] for row in cursor.fetchall()]
+                if not selection_ids:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="No se encontró el partido solicitado.",
+                    )
+
+                cursor.execute(
+                    """
+                    SELECT p.id_partido, p.id_torneo, t.nombre AS torneo,
+                           t.temporada, p.id_sel_local, p.id_sel_visita,
+                           sl.nombre AS seleccion_local,
+                           COALESCE(sv.nombre, 'Rival') AS seleccion_visita,
+                           p.fecha_hora, sd.nombre AS sede,
+                           p.marcador_local, p.marcador_visita,
+                           p.estado::text AS estado
+                      FROM uniselecciones.partido AS p
+                      JOIN uniselecciones.torneo AS t
+                        ON t.id_torneo = p.id_torneo
+                      JOIN uniselecciones.seleccion AS sl
+                        ON sl.id_seleccion = p.id_sel_local
+                      LEFT JOIN uniselecciones.seleccion AS sv
+                        ON sv.id_seleccion = p.id_sel_visita
+                      JOIN uniselecciones.sede AS sd
+                        ON sd.id_sede = p.id_sede
+                     WHERE p.id_partido = %s
+                       AND (
+                           p.id_sel_local = ANY(%s::bigint[])
+                           OR p.id_sel_visita = ANY(%s::bigint[])
+                       )
+                    """,
+                    (match_id, selection_ids, selection_ids),
+                )
+                match = cursor.fetchone()
+                if match is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="No se encontró el partido solicitado.",
+                    )
+
+                player_user_id = (
+                    current_user.id_usuario if current_user.rol == "jugador" else None
+                )
+                cursor.execute(
+                    """
+                    SELECT id_jugador
+                      FROM uniselecciones.jugador
+                     WHERE id_seleccion = ANY(%s::bigint[])
+                       AND (%s::bigint IS NULL OR id_usuario = %s)
+                     ORDER BY numero, nombre
+                    """,
+                    (selection_ids, player_user_id, player_user_id),
+                )
+                player_ids = [row["id_jugador"] for row in cursor.fetchall()]
+
+                if player_ids:
+                    cursor.execute(
+                        """
+                        SELECT e.id_jugador, j.nombre AS jugador,
+                               e.metrica::text AS metrica, e.valor
+                          FROM uniselecciones.estadistica AS e
+                          JOIN uniselecciones.jugador AS j
+                            ON j.id_jugador = e.id_jugador
+                         WHERE e.id_partido = %s
+                           AND e.id_jugador = ANY(%s::bigint[])
+                         ORDER BY j.numero, j.nombre, e.metrica
+                        """,
+                        (match_id, player_ids),
+                    )
+                    statistics = cursor.fetchall()
+                else:
+                    statistics = []
+
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        logger.exception("No se pudo consultar el detalle del partido.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudo cargar el detalle del partido.",
+        ) from None
+
+    return {**match, "estadisticas": statistics}
 
 
 def _empty_workspace(

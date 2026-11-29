@@ -114,6 +114,8 @@ Las rutas siguientes requieren `Authorization: Bearer <token>` y validan el rol
 en la API, además de limitar las filas a la universidad o selección del usuario:
 
 - `GET /workspace`: resumen para institución, entrenador o jugador.
+- `GET /workspace/partidos/{id}`: resultado y estadísticas de un partido que
+  pertenece a una selección visible para el usuario autenticado.
 - Institución: `GET /institucion/gestion`, `POST /institucion/entrenadores`,
   `POST /institucion/jugadores`, `PATCH /institucion/cuentas/{id}` y
   `POST /institucion/cuentas/{id}/restablecer-clave`.
@@ -126,6 +128,10 @@ en la API, además de limitar las filas a la universidad o selección del usuari
 La matrícula y los datos personales del jugador se cifran antes de guardarlos.
 La contraseña temporal se envía al correo del usuario y no se devuelve en la
 respuesta de la API.
+
+El calendario de Flutter obtiene sus partidos desde `GET /workspace`. El detalle
+consulta `GET /workspace/partidos/{id}`; la API limita el resultado y las
+estadísticas a las selecciones del usuario, y devuelve 404 para partidos ajenos.
 
 ## Probar desde Flutter
 

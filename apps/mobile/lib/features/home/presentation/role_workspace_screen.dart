@@ -186,7 +186,9 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
             accent,
           ),
           const SizedBox(height: 10),
-          _matchList(matches, accent),
+          _matchList(context, matches, accent),
+          const SizedBox(height: 4),
+          _calendarButton(context, accent),
         ] else if (isCoach) ...[
           DashboardGrid(
             children: [
@@ -260,7 +262,9 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
           const SizedBox(height: 26),
           _section('Partidos', Icons.sports_basketball, accent),
           const SizedBox(height: 10),
-          _matchList(matches, accent),
+          _matchList(context, matches, accent),
+          const SizedBox(height: 4),
+          _calendarButton(context, accent),
         ] else ...[
           if (players.isEmpty)
             const _EmptyPanel(
@@ -303,7 +307,9 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
                     'Todavía no hay un partido programado para tu selección.',
               )
             else
-              _matchCard(nextMatch, accent),
+              _matchCard(context, nextMatch, accent),
+            const SizedBox(height: 4),
+            _calendarButton(context, accent),
             const SizedBox(height: 26),
             _section('Próximo entrenamiento', Icons.event_available, accent),
             const SizedBox(height: 10),
@@ -412,7 +418,11 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     trailing: training['seleccion'] as String? ?? '',
   );
 
-  Widget _matchList(List<Map<String, dynamic>> matches, Color accent) {
+  Widget _matchList(
+    BuildContext context,
+    List<Map<String, dynamic>> matches,
+    Color accent,
+  ) {
     if (matches.isEmpty) {
       return const _EmptyPanel(
         message: 'No hay partidos registrados para esta selección.',
@@ -421,12 +431,16 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     return Column(
       children: matches
           .take(8)
-          .map((match) => _matchCard(match, accent))
+          .map((match) => _matchCard(context, match, accent))
           .toList(),
     );
   }
 
-  Widget _matchCard(Map<String, dynamic> match, Color accent) => _DataCard(
+  Widget _matchCard(
+    BuildContext context,
+    Map<String, dynamic> match,
+    Color accent,
+  ) => _DataCard(
     icon: Icons.sports_basketball,
     accent: accent,
     title: '${match['seleccion_local']} vs ${match['seleccion_visita']}',
@@ -435,6 +449,18 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     trailing: match['estado'] == 'finalizado'
         ? '${match['marcador_local']} - ${match['marcador_visita']}'
         : 'Programado',
+    onTap: match['id_partido'] == null
+        ? null
+        : () => context.push('/calendar/${match['id_partido']}'),
+  );
+
+  Widget _calendarButton(BuildContext context, Color accent) => Align(
+    alignment: Alignment.centerRight,
+    child: TextButton.icon(
+      onPressed: () => context.push('/calendar'),
+      icon: Icon(Icons.calendar_month_outlined, color: accent),
+      label: const Text('Ver calendario completo'),
+    ),
   );
 
   Widget _routineCard(Map<String, dynamic> routine, Color accent) => _DataCard(
@@ -588,6 +614,7 @@ class _DataCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.trailing,
+    this.onTap,
   });
 
   final IconData icon;
@@ -595,6 +622,7 @@ class _DataCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final String trailing;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -617,6 +645,7 @@ class _DataCard extends StatelessWidget {
                     ?.copyWith(color: accent),
               ),
             ),
+      onTap: onTap,
       isThreeLine: subtitle.length > 58,
     ),
   );
