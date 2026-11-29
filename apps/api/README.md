@@ -104,6 +104,46 @@ SMTP con credenciales del proveedor: `MAIL_SMTP_HOST`, `MAIL_SMTP_PORT`,
 ni las subas al repositorio. Si SMTP no está disponible, el alta se revierte y
 la API informa que no pudo enviar el correo.
 
+### Envío real con Resend
+
+El backend ya se conecta mediante SMTP genérico; no necesita el SDK de Resend ni
+cambios en Flutter. Para activar el envío real:
+
+1. Crea una cuenta del equipo en Resend y agrega un dominio que el equipo pueda
+   administrar. No uses un dominio `edu.uaa.mx` u otro institucional sin permiso
+   de quien administra su DNS.
+2. Agrega en el proveedor del dominio los registros DNS que Resend indique y
+   espera a que marque el dominio verificado. Configura SPF y DKIM; agrega también
+   DMARC para mejorar autenticación y monitorear el correo.
+3. Crea una API key para envío. Guárdala en el `.env` ignorado por Git o en el
+   gestor de secretos del servidor donde se despliegue la API. No la pongas en
+   Flutter, en `.env.example`, ni en GitHub.
+4. Reemplaza los valores locales de Mailpit en el `.env` raíz por estos valores.
+   Cambia `dominio-verificado.example` por el dominio verificado y pega la API
+   key únicamente en `MAIL_SMTP_PASSWORD`:
+
+```dotenv
+MAIL_SMTP_HOST=smtp.resend.com
+MAIL_SMTP_PORT=465
+MAIL_SMTP_USERNAME=resend
+MAIL_SMTP_PASSWORD=reemplazar_con_la_api_key_de_resend
+MAIL_SMTP_STARTTLS=false
+MAIL_SMTP_SSL=true
+MAIL_SMTP_TIMEOUT_SECONDS=10
+MAIL_FROM_ADDRESS=cuentas@dominio-verificado.example
+MAIL_FROM_NAME=UniSelecciones
+```
+
+5. Reinicia la API y crea una cuenta de prueba desde el panel de institución,
+   usando un buzón real al que tengas acceso. Confirma la recepción y revisa el
+   registro del mensaje en el panel de Resend; si no aparece en la bandeja de
+   entrada, revisa también spam.
+
+Para volver a pruebas sin enviar correos reales, restaura la configuración local
+de Mailpit. Que Resend acepte un mensaje no garantiza que cada proveedor lo deje
+en la bandeja principal: también influyen los registros DNS y la reputación del
+dominio.
+
 Para UAA, los jugadores que da de alta la institución usan `al` + seis dígitos
 `@edu.uaa.mx`. El catálogo se consulta con `GET /universidades` o se filtra por
 estado, por ejemplo `GET /universidades?region=JAL`.
