@@ -14,6 +14,7 @@ class MatchCalendarScreen extends StatefulWidget {
 
 class _MatchCalendarScreenState extends State<MatchCalendarScreen> {
   late Future<Map<String, dynamic>> _workspace;
+  int? _selectedSelectionId;
 
   @override
   void initState() {
@@ -58,23 +59,33 @@ class _MatchCalendarScreenState extends State<MatchCalendarScreen> {
             );
           }
 
-          final matches = _maps(snapshot.data?['partidos']);
-          if (matches.isEmpty) {
-            return const _CalendarEmptyState(
-              message: 'No hay partidos registrados para tu selección.',
-            );
-          }
+          final allMatches = _maps(snapshot.data?['partidos']);
+          final selections = _maps(snapshot.data?['selecciones']);
+          final availableSelectionIds = selections
+              .map((selection) => selection['id_seleccion'])
+              .toSet();
+          final selectedSelectionId =
+              availableSelectionIds.contains(_selectedSelectionId)
+              ? _selectedSelectionId
+              : null;
+          final showSelectionFilter = selections.length > 1;
+          final matches = selectedSelectionId == null
+              ? allMatches
+              : allMatches
+                    .where((match) {
+                      return match['id_sel_local'] == selectedSelectionId ||
+                          match['id_sel_visita'] == selectedSelectionId;
+                    })
+                    .toList(growable: false);
 
-          final now = DateTime.now();
-          final upcoming = matches.where((match) {
-            final date = _date(match['fecha_hora']);
-            return date != null &&
-                !date.isBefore(now) &&
-                match['estado'] != 'finalizado' &&
-                match['estado'] != 'cancelado';
-          }).toList()..sort(_compareByDate);
-          final previous =
-              matches.where((match) => !upcoming.contains(match)).toList()
+          final pending =
+              matches.where((match) => match['estado'] == 'programado').toList()
+                ..sort(_compareByDate);
+          final completed =
+              matches.where((match) => match['estado'] == 'finalizado').toList()
+                ..sort((a, b) => _compareByDate(b, a));
+          final cancelled =
+              matches.where((match) => match['estado'] == 'cancelado').toList()
                 ..sort((a, b) => _compareByDate(b, a));
 
           return Center(
@@ -93,23 +104,69 @@ class _MatchCalendarScreenState extends State<MatchCalendarScreen> {
                     style: Theme.of(context).textTheme.bodyLarge
                         ?.copyWith(color: UniColors.inkSoft),
                   ),
-                  if (upcoming.isNotEmpty) ...[
+                  if (showSelectionFilter) ...[
+                    const SizedBox(height: 18),
+                    DropdownButtonFormField<int>(
+                      initialValue: selectedSelectionId ?? 0,
+                      decoration: const InputDecoration(
+                        labelText: 'Calendario de selección',
+                        prefixIcon: Icon(Icons.sports_basketball),
+                      ),
+                      items: [
+                        const DropdownMenuItem<int>(
+                          value: 0,
+                          child: Text('Todas las selecciones'),
+                        ),
+                        ...selections.map(
+                          (selection) => DropdownMenuItem<int>(
+                            value: selection['id_seleccion'] as int,
+                            child: Text(
+                              '${selection['nombre']} · '
+                              '${selection['rama'] == 'F' ? 'Femenil' : 'Varonil'}',
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) => setState(
+                        () => _selectedSelectionId = value == null || value == 0
+                            ? null
+                            : value,
+                      ),
+                    ),
+                  ],
+                  if (matches.isEmpty) ...[
+                    const SizedBox(height: 20),
+                    const _CalendarEmptyState(
+                      message:
+                          'No hay partidos registrados para esta selección.',
+                    ),
+                  ],
+                  if (pending.isNotEmpty) ...[
                     const SizedBox(height: 26),
                     _SectionHeading(
-                      title: 'Próximos partidos',
+                      title: 'Partidos pendientes',
                       icon: Icons.event_available,
                     ),
                     const SizedBox(height: 10),
-                    ...upcoming.map((match) => _MatchTile(match: match)),
+                    ...pending.map((match) => _MatchTile(match: match)),
                   ],
-                  if (previous.isNotEmpty) ...[
+                  if (completed.isNotEmpty) ...[
                     const SizedBox(height: 26),
                     _SectionHeading(
-                      title: 'Partidos anteriores',
+                      title: 'Partidos terminados',
                       icon: Icons.history,
                     ),
                     const SizedBox(height: 10),
-                    ...previous.map((match) => _MatchTile(match: match)),
+                    ...completed.map((match) => _MatchTile(match: match)),
+                  ],
+                  if (cancelled.isNotEmpty) ...[
+                    const SizedBox(height: 26),
+                    _SectionHeading(
+                      title: 'Partidos cancelados',
+                      icon: Icons.event_busy,
+                    ),
+                    const SizedBox(height: 10),
+                    ...cancelled.map((match) => _MatchTile(match: match)),
                   ],
                 ],
               ),
@@ -255,7 +312,10 @@ class _MatchTile extends StatelessWidget {
               Text(
                 _stateLabel(state),
                 textAlign: TextAlign.end,
-                style: Theme.of(context).textTheme.labelSmall,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: UniColors.ink,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
@@ -312,6 +372,10 @@ class _ScoreCard extends StatelessWidget {
             const SizedBox(height: 14),
             Chip(
               label: Text(_stateLabel(match['estado'] as String? ?? '')),
+              labelStyle: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: UniColors.ink, fontWeight: FontWeight.w700),
+              backgroundColor: UniColors.canvas,
+              side: const BorderSide(color: UniColors.line),
               visualDensity: VisualDensity.compact,
             ),
             const Divider(height: 26),
@@ -387,10 +451,20 @@ class _PlayerStatisticsCard extends StatelessWidget {
               children: statistics.map((stat) {
                 final metric = stat['metrica'] as String? ?? '';
                 return Chip(
-                  avatar: const Icon(Icons.query_stats, size: 17),
+                  avatar: const Icon(
+                    Icons.query_stats,
+                    size: 17,
+                    color: UniColors.inkSoft,
+                  ),
                   label: Text(
                     '${_metricLabel(metric)}: ${_formatNumber(stat['valor'])}',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: UniColors.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
+                  backgroundColor: UniColors.canvas,
+                  side: const BorderSide(color: UniColors.line),
                   visualDensity: VisualDensity.compact,
                 );
               }).toList(),

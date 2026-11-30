@@ -59,8 +59,12 @@ BEGIN
 END
 $types$;
 
--- Los catálogos se replican con identificadores estables cargados en los tres nodos.
+-- Los IDs de cada nodo usan un bloque regional; los catálogos compartidos usan IDs estables.
 CREATE SEQUENCE IF NOT EXISTS seq_usuario AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_sede AS bigint
+    START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
+CREATE SEQUENCE IF NOT EXISTS seq_torneo AS bigint
     START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
 CREATE SEQUENCE IF NOT EXISTS seq_seleccion AS bigint
     START WITH :id_inicio MINVALUE :id_inicio MAXVALUE :id_fin;
@@ -77,6 +81,8 @@ CREATE SEQUENCE IF NOT EXISTS seq_partido AS bigint
 
 -- También limita secuencias creadas por una versión anterior del esquema.
 ALTER SEQUENCE seq_usuario MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_sede MINVALUE :id_inicio MAXVALUE :id_fin;
+ALTER SEQUENCE seq_torneo MINVALUE :id_inicio MAXVALUE :id_fin;
 ALTER SEQUENCE seq_seleccion MINVALUE :id_inicio MAXVALUE :id_fin;
 ALTER SEQUENCE seq_jugador MINVALUE :id_inicio MAXVALUE :id_fin;
 ALTER SEQUENCE seq_entrenamiento MINVALUE :id_inicio MAXVALUE :id_fin;
@@ -93,7 +99,7 @@ CREATE TABLE IF NOT EXISTS universidad (
 );
 
 CREATE TABLE IF NOT EXISTS sede (
-    id_sede bigint PRIMARY KEY,
+    id_sede bigint PRIMARY KEY DEFAULT nextval('seq_sede'),
     id_univ bigint NOT NULL REFERENCES universidad (id_univ),
     nombre varchar(160) NOT NULL,
     tipo varchar(60) NOT NULL CHECK (btrim(tipo) <> ''),
@@ -101,7 +107,7 @@ CREATE TABLE IF NOT EXISTS sede (
 );
 
 CREATE TABLE IF NOT EXISTS torneo (
-    id_torneo bigint PRIMARY KEY,
+    id_torneo bigint PRIMARY KEY DEFAULT nextval('seq_torneo'),
     nombre varchar(160) NOT NULL CHECK (btrim(nombre) <> ''),
     temporada varchar(40) NOT NULL CHECK (btrim(temporada) <> ''),
     fecha_inicio date,
@@ -223,13 +229,17 @@ CREATE TABLE IF NOT EXISTS partido (
     id_torneo bigint NOT NULL REFERENCES torneo (id_torneo),
     id_sel_local bigint NOT NULL,
     -- La selección visitante puede vivir en otro nodo; su existencia la valida la API.
-    id_sel_visita bigint NOT NULL,
+    id_sel_visita bigint,
+    nombre_rival varchar(120),
     id_sede bigint NOT NULL,
     fecha_hora timestamp without time zone NOT NULL,
     marcador_local smallint,
     marcador_visita smallint,
     estado estado_partido NOT NULL DEFAULT 'programado',
-    CONSTRAINT ck_partido_selecciones_distintas CHECK (id_sel_local <> id_sel_visita),
+    CONSTRAINT ck_partido_selecciones_distintas
+        CHECK (id_sel_visita IS NULL OR id_sel_local <> id_sel_visita),
+    CONSTRAINT ck_partido_nombre_rival
+        CHECK (nombre_rival IS NULL OR btrim(nombre_rival) <> ''),
     CONSTRAINT ck_partido_marcadores_no_negativos
         CHECK ((marcador_local IS NULL OR marcador_local >= 0)
            AND (marcador_visita IS NULL OR marcador_visita >= 0)),
@@ -254,6 +264,20 @@ CREATE TABLE IF NOT EXISTS estadistica (
 );
 
 ALTER SEQUENCE seq_usuario OWNED BY usuario.id_usuario;
+ALTER TABLE sede ALTER COLUMN id_sede SET DEFAULT nextval('seq_sede');
+ALTER TABLE torneo ALTER COLUMN id_torneo SET DEFAULT nextval('seq_torneo');
+ALTER SEQUENCE seq_sede OWNED BY sede.id_sede;
+ALTER SEQUENCE seq_torneo OWNED BY torneo.id_torneo;
+SELECT setval(
+    'seq_sede',
+    GREATEST(:id_inicio, COALESCE(MAX(id_sede), :id_inicio)),
+    COALESCE(MAX(id_sede) >= :id_inicio, false)
+) FROM sede;
+SELECT setval(
+    'seq_torneo',
+    GREATEST(:id_inicio, COALESCE(MAX(id_torneo), :id_inicio)),
+    COALESCE(MAX(id_torneo) >= :id_inicio, false)
+) FROM torneo;
 ALTER SEQUENCE seq_seleccion OWNED BY seleccion.id_seleccion;
 ALTER SEQUENCE seq_jugador OWNED BY jugador.id_jugador;
 ALTER SEQUENCE seq_entrenamiento OWNED BY entrenamiento.id_entrenamiento;
@@ -288,14 +312,16 @@ CREATE INDEX IF NOT EXISTS ix_estadistica_jugador_metrica
 -- Impide duplicar el mismo enfrentamiento en la misma fecha, aunque cambie localía.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_partido_pareja_fecha
     ON partido (
-        LEAST(id_sel_local, id_sel_visita),
-        GREATEST(id_sel_local, id_sel_visita),
+        LEAST(id_sel_local, COALESCE(id_sel_visita, 0)),
+        GREATEST(id_sel_local, COALESCE(id_sel_visita, 0)),
         (fecha_hora::date)
     );
 
 COMMENT ON TABLE jugador IS
     'Datos deportivos y ciphertexts privados; el plaintext nunca se guarda.';
 COMMENT ON COLUMN partido.id_sel_visita IS
-    'Sin FK local porque la selección visitante puede residir en otro nodo.';
+    'Selección visitante opcional; puede ser externa o un rival capturado como texto.';
+COMMENT ON COLUMN partido.nombre_rival IS
+    'Nombre del rival capturado por la institución cuando no tiene una selección registrada.';
 COMMENT ON COLUMN estadistica.id_jugador IS
     'Sin FK local porque el jugador puede residir en otro nodo.';

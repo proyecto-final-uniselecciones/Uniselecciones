@@ -73,7 +73,20 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
             final message = snapshot.error is ApiRequestException
                 ? (snapshot.error as ApiRequestException).message
                 : 'No se pudo cargar el panel. Comprueba la conexión con la API.';
-            return _ErrorPanel(message: message, onRetry: _reload);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isInstitution) ...[
+                  FilledButton.icon(
+                    onPressed: () => context.push('/institution-management'),
+                    icon: const Icon(Icons.manage_accounts_outlined),
+                    label: const Text('REGISTRAR ENTRENADOR O JUGADOR'),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                _ErrorPanel(message: message, onRetry: _reload),
+              ],
+            );
           }
           final data = snapshot.data ?? const <String, dynamic>{};
           return _content(context, data, auth, color, isInstitution, isCoach);

@@ -119,9 +119,9 @@ otras al catálogo si hace falta.
 `01_esquema.sql` acepta `id_inicio` de `psql` y limita las secuencias locales
 al bloque de un millón de IDs que inicia ahí. Usa `1000000` para AGS,
 `2000000` para JAL y `3000000` para ZAC. Si no se pasa el parámetro, se usa
-AGS. Los catálogos replicados
-(`universidad`, `sede`, `torneo`) reciben IDs explícitos e idénticos en los tres
-nodos; así sus llaves foráneas siguen siendo válidas en todas las réplicas.
+AGS. El catálogo replicado `universidad` recibe IDs explícitos e idénticos en
+los tres nodos. Las sedes y torneos de calendario creados por la institución
+son locales al nodo propietario y usan IDs de su bloque regional.
 
 ## Fragmentación y directorio
 
@@ -150,8 +150,8 @@ esa selección); `rutina` y `lesion` por el jugador; `partido` por la selección
 local y su sede; y `estadistica` por el partido. Por eso las estadísticas de
 un jugador visitante se almacenan junto al partido local. Los triggers
 rechazan usuarios y selecciones de otra región y las relaciones derivadas
-validan localidad. `sede` se replica como catálogo, pero su región propietaria
-se obtiene de `id_univ`; `torneo` es un catálogo global replicado.
+validan localidad. Las sedes se asignan según `id_univ`; los torneos creados
+para calendarios institucionales permanecen junto con los partidos del nodo.
 
 | Fragmento lógico | Asignación primaria |
 |---|---|
@@ -162,7 +162,9 @@ se obtiene de `id_univ`; `torneo` es un catálogo global replicado.
 | `RUT_x`, `LES_x` | Universidad de la selección del jugador |
 | `PAR_x` | Universidad de la selección local |
 | `EST_x` | Universidad del partido al que pertenecen las estadísticas |
-| `UNIV`, `SEDE`, `TORNEO` | Catálogos replicados; no son fragmentos primarios |
+| `UNIV` | Catálogo replicado; no es un fragmento primario |
+| `SEDE` | Universidad propietaria (`id_univ`) |
+| `TORNEO` | Nodo de los partidos asociados; los catálogos globales cargados se replican |
 
 En estos nombres, `x` es `AGS`, `JAL` o `ZAC`. Los fragmentos derivados usan
 las relaciones descritas arriba para resolver la región aunque su tabla no
@@ -216,6 +218,15 @@ La API debe fijar `app.region_nodo`, `app.cripto_key` y `app.matricula_key` en
 cada conexión. La conexión de analítica también fija `app.seudonimo_key`. En
 entornos con réplica síncrona, debe activar `app.enforce_cp`; el perfil local
 sin réplica lo deja desactivado.
+
+Después de cargar el esquema, la lógica y los roles, aplica
+`08_programacion_partidos.sql` en cada nodo:
+
+```powershell
+psql -h localhost -p 5432 -U uniselecciones -d uniselecciones -v id_inicio=1000000 -f db/08_programacion_partidos.sql
+psql -h localhost -p 5433 -U uniselecciones -d uniselecciones -v id_inicio=2000000 -f db/08_programacion_partidos.sql
+psql -h localhost -p 5434 -U uniselecciones -d uniselecciones -v id_inicio=3000000 -f db/08_programacion_partidos.sql
+```
 
 `03_roles.sql` crea roles de privilegios sin contraseña. Las cuentas de inicio
 de sesión se crean en el despliegue con secretos externos y heredan esos roles.
@@ -272,6 +283,14 @@ la conversión o la verificación, los cambios se revierten.
 
 El migrador actual está limitado al nodo AGS y no debe ejecutarse en JAL o ZAC
 sin adaptar y verificar previamente su configuración.
+
+### Programación institucional de partidos
+
+`08_programacion_partidos.sql` habilita el registro de partidos por una cuenta
+de institución. La selección se valida contra la universidad autenticada; el
+entrenador y los jugadores consultan los partidos asociados con su selección.
+La pantalla de calendario permite a una institución con varios equipos filtrar
+por selección. La migración no agrega tablas al modelo de 12.
 
 No se deben compartir las credenciales ni las llaves criptográficas del archivo
 `.env`.
