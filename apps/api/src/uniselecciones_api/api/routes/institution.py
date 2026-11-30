@@ -3,13 +3,13 @@
 import logging
 import re
 import secrets
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from uniselecciones_api.core.database import connect_db
 from uniselecciones_api.core.dependencies import get_current_user
@@ -92,6 +92,48 @@ class AccountStatusRequest(BaseModel):
     activo: bool
 
 
+class MatchCreateRequest(BaseModel):
+    """Registra un partido programado o un resultado histórico."""
+
+    id_seleccion: int = Field(gt=0)
+    rival: str = Field(min_length=2, max_length=120)
+    fecha_hora: datetime
+    lugar: str = Field(min_length=2, max_length=160)
+    estado: Literal["programado", "finalizado"] = "programado"
+    marcador_local: int | None = Field(default=None, ge=0, le=999)
+    marcador_visita: int | None = Field(default=None, ge=0, le=999)
+
+    @field_validator("rival", "lugar")
+    @classmethod
+    def normalize_match_text(cls, value: str) -> str:
+        normalized = " ".join(value.split())
+        if len(normalized) < 2:
+            raise ValueError("Escribe al menos dos caracteres.")
+        return normalized
+
+    @model_validator(mode="after")
+    def validate_result(self) -> "MatchCreateRequest":
+        has_score = self.marcador_local is not None and self.marcador_visita is not None
+        if self.estado == "finalizado" and not has_score:
+            raise ValueError("Un partido finalizado requiere ambos marcadores.")
+        if self.estado == "programado" and (
+            self.marcador_local is not None or self.marcador_visita is not None
+        ):
+            raise ValueError("Un partido programado no debe incluir marcador.")
+        if self.fecha_hora.tzinfo is not None:
+            raise ValueError(
+                "La fecha y hora deben usar la hora local sin zona horaria."
+            )
+        if self.estado == "finalizado" and self.fecha_hora > datetime.now():
+            raise ValueError("Un partido finalizado no puede tener fecha futura.")
+        return self
+
+
+class MatchScoreRequest(BaseModel):
+    marcador_local: int = Field(ge=0, le=999)
+    marcador_visita: int = Field(ge=0, le=999)
+
+
 def _institution_user(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> AuthenticatedUser:
@@ -147,6 +189,30 @@ def institution_management(
                     (current_user.id_univ,),
                 )
                 accounts = cursor.fetchall()
+
+                cursor.execute(
+                    """
+                    SELECT p.id_partido, p.fecha_hora, p.estado::text AS estado,
+                           p.marcador_local, p.marcador_visita,
+                           p.id_sel_local, sl.nombre AS seleccion_local,
+                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
+                               AS seleccion_visita,
+                           t.nombre AS torneo, sd.nombre AS sede
+                      FROM uniselecciones.partido AS p
+                      JOIN uniselecciones.seleccion AS sl
+                        ON sl.id_seleccion = p.id_sel_local
+                      LEFT JOIN uniselecciones.seleccion AS sv
+                        ON sv.id_seleccion = p.id_sel_visita
+                      JOIN uniselecciones.torneo AS t
+                        ON t.id_torneo = p.id_torneo
+                      JOIN uniselecciones.sede AS sd
+                        ON sd.id_sede = p.id_sede
+                     WHERE sl.id_univ = %s
+                     ORDER BY p.fecha_hora DESC
+                    """,
+                    (current_user.id_univ,),
+                )
+                matches = cursor.fetchall()
     except psycopg.Error:
         logger.exception("No se pudo consultar la administración institucional.")
         raise HTTPException(
@@ -154,7 +220,206 @@ def institution_management(
             detail="No se pudo cargar la información de la institución.",
         ) from None
 
-    return {"selecciones": selections, "cuentas": accounts}
+    return {"selecciones": selections, "cuentas": accounts, "partidos": matches}
+
+
+@router.post(
+    "/partidos",
+    status_code=status.HTTP_201_CREATED,
+    summary="Programar un partido para una selección",
+    responses={
+        403: {"description": "Solo la institución puede programar partidos."},
+        409: {"description": "La selección ya tiene partido o la sede está ocupada."},
+        422: {"description": "La selección no pertenece a la institución."},
+        503: {"description": "No se pudo guardar el partido."},
+    },
+)
+def create_match(
+    request: MatchCreateRequest,
+    current_user: Annotated[AuthenticatedUser, Depends(_institution_user)],
+) -> dict[str, object]:
+    """Registra rival, fecha y sede para un equipo administrado por la institución."""
+    try:
+        with connect_db() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(
+                    """
+                    SELECT id_seleccion
+                      FROM uniselecciones.seleccion
+                     WHERE id_seleccion = %s
+                       AND id_univ = %s
+                       AND activa = true
+                    """,
+                    (request.id_seleccion, current_user.id_univ),
+                )
+                if cursor.fetchone() is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Selecciona una selección activa de tu institución.",
+                    )
+
+                tournament_name = "Calendario institucional"
+                season = str(request.fecha_hora.year)
+                cursor.execute(
+                    """
+                    INSERT INTO uniselecciones.torneo (
+                        nombre, temporada, fecha_inicio, fecha_fin, estado
+                    ) VALUES (%s, %s, %s, %s, 'activo')
+                    ON CONFLICT (nombre, temporada)
+                    DO UPDATE SET nombre = EXCLUDED.nombre
+                    RETURNING id_torneo
+                    """,
+                    (
+                        tournament_name,
+                        season,
+                        date(request.fecha_hora.year, 1, 1),
+                        date(request.fecha_hora.year, 12, 31),
+                    ),
+                )
+                tournament_id = cursor.fetchone()["id_torneo"]
+
+                cursor.execute(
+                    """
+                    INSERT INTO uniselecciones.sede (id_univ, nombre, tipo)
+                    VALUES (%s, %s, 'Instalación deportiva')
+                    ON CONFLICT (id_univ, nombre)
+                    DO UPDATE SET nombre = EXCLUDED.nombre
+                    RETURNING id_sede
+                    """,
+                    (current_user.id_univ, request.lugar),
+                )
+                venue_id = cursor.fetchone()["id_sede"]
+
+                cursor.execute(
+                    """
+                    CALL uniselecciones.sp_programar_partido(
+                        %s, %s, NULL, %s, %s
+                    )
+                    """,
+                    (
+                        tournament_id,
+                        request.id_seleccion,
+                        venue_id,
+                        request.fecha_hora,
+                    ),
+                )
+                cursor.execute(
+                    "SELECT currval('uniselecciones.seq_partido') AS id_partido"
+                )
+                match_id = cursor.fetchone()["id_partido"]
+                if request.estado == "finalizado":
+                    cursor.execute(
+                        "CALL uniselecciones.sp_cerrar_partido(%s, %s, %s)",
+                        (
+                            match_id,
+                            request.marcador_local,
+                            request.marcador_visita,
+                        ),
+                    )
+                cursor.execute(
+                    """
+                    UPDATE uniselecciones.partido
+                       SET nombre_rival = %s
+                     WHERE id_partido = %s
+                    RETURNING id_partido, id_sel_local, id_sel_visita,
+                              nombre_rival, id_sede, fecha_hora,
+                              marcador_local, marcador_visita,
+                              estado::text AS estado
+                    """,
+                    (request.rival, match_id),
+                )
+                match = cursor.fetchone()
+    except HTTPException:
+        raise
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Esta selección ya tiene un partido programado para ese día.",
+        ) from None
+    except psycopg.errors.ExclusionViolation:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La sede está ocupada en ese horario. Elige otra hora o lugar.",
+        ) from None
+    except psycopg.Error:
+        logger.exception("No se pudo programar el partido de la institución.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudo programar el partido.",
+        ) from None
+
+    return {
+        **match,
+        "torneo": tournament_name,
+        "temporada": season,
+        "sede": request.lugar,
+    }
+
+
+@router.put(
+    "/partidos/{match_id}/resultado",
+    summary="Finalizar un partido programado de la institución",
+    responses={
+        403: {"description": "Solo la institución puede registrar el resultado."},
+        404: {"description": "El partido no pertenece a la institución."},
+        409: {"description": "El partido ya no está pendiente."},
+        503: {"description": "No se pudo guardar el resultado."},
+    },
+)
+def finalize_match(
+    match_id: int,
+    request: MatchScoreRequest,
+    current_user: Annotated[AuthenticatedUser, Depends(_institution_user)],
+) -> dict[str, object]:
+    """Guarda el marcador final de un partido programado por la institución."""
+    try:
+        with connect_db() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(
+                    """
+                    SELECT p.estado::text AS estado
+                      FROM uniselecciones.partido AS p
+                      JOIN uniselecciones.seleccion AS s
+                        ON s.id_seleccion = p.id_sel_local
+                     WHERE p.id_partido = %s
+                       AND s.id_univ = %s
+                    """,
+                    (match_id, current_user.id_univ),
+                )
+                match = cursor.fetchone()
+                if match is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="No se encontró el partido de tu institución.",
+                    )
+                if match["estado"] != "programado":
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Este partido ya fue finalizado o cancelado.",
+                    )
+                cursor.execute(
+                    "CALL uniselecciones.sp_cerrar_partido(%s, %s, %s)",
+                    (match_id, request.marcador_local, request.marcador_visita),
+                )
+                cursor.execute(
+                    """
+                    SELECT id_partido, marcador_local, marcador_visita,
+                           estado::text AS estado
+                      FROM uniselecciones.partido
+                     WHERE id_partido = %s
+                    """,
+                    (match_id,),
+                )
+                result = cursor.fetchone()
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        logger.exception("No se pudo finalizar el partido de la institución.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudo guardar el resultado del partido.",
+        ) from None
+    return result
 
 
 @router.post(

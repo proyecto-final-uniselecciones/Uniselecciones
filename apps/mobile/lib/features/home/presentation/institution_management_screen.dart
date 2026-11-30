@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../../app/auth_controller.dart';
 import '../../../app/theme.dart';
+import '../../matches/presentation/match_schedule_dialog.dart';
+import '../../matches/presentation/match_result_dialog.dart';
 
 class InstitutionManagementScreen extends StatefulWidget {
   const InstitutionManagementScreen({super.key});
@@ -28,6 +30,11 @@ class _InstitutionManagementScreenState
 
   List<Map<String, dynamic>> get _accounts =>
       (_management?['cuentas'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList(growable: false);
+
+  List<Map<String, dynamic>> get _matches =>
+      (_management?['partidos'] as List? ?? const [])
           .whereType<Map<String, dynamic>>()
           .toList(growable: false);
 
@@ -105,6 +112,72 @@ class _InstitutionManagementScreenState
       _showMessage(error.message);
     } on Exception {
       _showMessage('No se pudo guardar el jugador.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _scheduleMatch() async {
+    final activeSelections = _selections
+        .where((selection) => selection['activa'] == true)
+        .toList(growable: false);
+    if (activeSelections.isEmpty) {
+      _showMessage('Primero crea y activa una selección.');
+      return;
+    }
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => MatchScheduleDialog(selections: _selections),
+    );
+    if (payload == null || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await context.read<AuthController>().postAuthenticated(
+        '/institucion/partidos',
+        payload,
+      );
+      _showMessage(
+        'Partido registrado. Aparecerá en los calendarios de la selección, '
+        'su entrenador y sus jugadores.',
+      );
+      await _refresh();
+    } on ApiRequestException catch (error) {
+      _showMessage(error.message);
+    } on Exception {
+      _showMessage('No se pudo programar el partido.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _registerMatchResult() async {
+    final pendingMatches = _matches
+        .where((match) => match['estado'] == 'programado')
+        .toList(growable: false);
+    if (pendingMatches.isEmpty) {
+      _showMessage('No hay partidos pendientes de resultado.');
+      return;
+    }
+    final payload = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => MatchResultDialog(matches: pendingMatches),
+    );
+    if (payload == null || !mounted) return;
+    final matchId = payload.remove('id_partido');
+    setState(() => _saving = true);
+    try {
+      await context.read<AuthController>().putAuthenticated(
+        '/institucion/partidos/$matchId/resultado',
+        payload,
+      );
+      _showMessage(
+        'Resultado guardado. Ya aparece como terminado para el entrenador y los jugadores.',
+      );
+      await _refresh();
+    } on ApiRequestException catch (error) {
+      _showMessage(error.message);
+    } on Exception {
+      _showMessage('No se pudo guardar el resultado.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -240,6 +313,28 @@ class _InstitutionManagementScreenState
                     onPressed: _saving ? null : _createPlayer,
                     icon: const Icon(Icons.person_add_alt_1),
                     label: const Text('Dar de alta jugador'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed:
+                        _saving ||
+                            !_selections.any(
+                              (selection) => selection['activa'] == true,
+                            )
+                        ? null
+                        : _scheduleMatch,
+                    icon: const Icon(Icons.event_available_outlined),
+                    label: const Text('Programar partido'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed:
+                        _saving ||
+                            !_matches.any(
+                              (match) => match['estado'] == 'programado',
+                            )
+                        ? null
+                        : _registerMatchResult,
+                    icon: const Icon(Icons.scoreboard_outlined),
+                    label: const Text('Registrar resultado'),
                   ),
                 ],
               ),

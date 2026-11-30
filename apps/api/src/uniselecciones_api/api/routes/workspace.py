@@ -122,7 +122,8 @@ def get_workspace(
                     SELECT p.id_partido, p.id_torneo, t.nombre AS torneo,
                            t.temporada, p.id_sel_local, p.id_sel_visita,
                            sl.nombre AS seleccion_local,
-                           COALESCE(sv.nombre, 'Rival') AS seleccion_visita,
+                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
+                               AS seleccion_visita,
                            p.fecha_hora, sd.nombre AS sede,
                            p.marcador_local, p.marcador_visita,
                            p.estado::text AS estado
@@ -279,7 +280,8 @@ def get_match_detail(
                     SELECT p.id_partido, p.id_torneo, t.nombre AS torneo,
                            t.temporada, p.id_sel_local, p.id_sel_visita,
                            sl.nombre AS seleccion_local,
-                           COALESCE(sv.nombre, 'Rival') AS seleccion_visita,
+                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
+                               AS seleccion_visita,
                            p.fecha_hora, sd.nombre AS sede,
                            p.marcador_local, p.marcador_visita,
                            p.estado::text AS estado

@@ -61,6 +61,10 @@ class MatchResultRequest(BaseModel):
     estadisticas: list[PlayerStatistic] = Field(default_factory=list, max_length=250)
 
 
+class MatchStatisticsRequest(BaseModel):
+    estadisticas: list[PlayerStatistic] = Field(min_length=1, max_length=250)
+
+
 def _coach_user(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> AuthenticatedUser:
@@ -123,9 +127,11 @@ def coach_catalogs(
                 cursor.execute(
                     """
                     SELECT p.id_partido, p.id_sel_local, p.id_sel_visita,
+                           p.marcador_local, p.marcador_visita,
                            p.fecha_hora, p.estado::text AS estado,
                            t.nombre AS torneo, sl.nombre AS seleccion_local,
-                           COALESCE(sv.nombre, 'Rival') AS seleccion_visita
+                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
+                               AS seleccion_visita
                       FROM uniselecciones.partido AS p
                       JOIN uniselecciones.torneo AS t ON t.id_torneo = p.id_torneo
                       JOIN uniselecciones.seleccion AS sl
@@ -443,3 +449,98 @@ def record_match_result(
             detail="No se pudo guardar el resultado y las estadísticas.",
         ) from None
     return result
+
+
+@router.put("/partidos/{match_id}/estadisticas")
+def record_match_statistics(
+    match_id: int,
+    request: MatchStatisticsRequest,
+    current_user: Annotated[AuthenticatedUser, Depends(_coach_user)],
+) -> dict[str, object]:
+    """Guarda estadísticas sin alterar el marcador registrado por la institución."""
+    try:
+        with connect_db() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(
+                    """
+                    SELECT p.id_partido, p.id_sel_local, p.id_sel_visita,
+                           p.estado::text AS estado
+                      FROM uniselecciones.partido AS p
+                      JOIN uniselecciones.seleccion AS s
+                        ON s.id_entrenador = %s
+                     WHERE p.id_partido = %s
+                       AND s.id_seleccion IN (p.id_sel_local, p.id_sel_visita)
+                     LIMIT 1
+                    """,
+                    (current_user.id_usuario, match_id),
+                )
+                match = cursor.fetchone()
+                if match is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail=(
+                            "El partido no pertenece a una selección del entrenador."
+                        ),
+                    )
+                if match["estado"] != "finalizado":
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            "Las estadísticas se registran después de "
+                            "finalizar el partido."
+                        ),
+                    )
+
+                cursor.execute(
+                    """
+                    SELECT j.id_jugador
+                      FROM uniselecciones.jugador AS j
+                      JOIN uniselecciones.seleccion AS s
+                        ON s.id_seleccion = j.id_seleccion
+                     WHERE s.id_entrenador = %s
+                       AND s.id_seleccion IN (%s, %s)
+                    """,
+                    (
+                        current_user.id_usuario,
+                        match["id_sel_local"],
+                        match["id_sel_visita"],
+                    ),
+                )
+                owned_player_ids = {row["id_jugador"] for row in cursor.fetchall()}
+                if any(
+                    stat.id_jugador not in owned_player_ids
+                    for stat in request.estadisticas
+                ):
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail="Solo puedes capturar estadísticas de tus jugadores.",
+                    )
+
+                for statistic in request.estadisticas:
+                    cursor.execute(
+                        """
+                        INSERT INTO uniselecciones.estadistica (
+                            id_partido, id_jugador, metrica, valor
+                        ) VALUES (%s, %s, %s::uniselecciones.metrica_estadistica, %s)
+                        ON CONFLICT (id_partido, id_jugador, metrica)
+                        DO UPDATE SET valor = EXCLUDED.valor
+                        """,
+                        (
+                            match_id,
+                            statistic.id_jugador,
+                            statistic.metrica,
+                            statistic.valor,
+                        ),
+                    )
+    except HTTPException:
+        raise
+    except psycopg.Error:
+        logger.exception("No se pudieron guardar las estadísticas del partido.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudieron guardar las estadísticas del partido.",
+        ) from None
+    return {
+        "id_partido": match_id,
+        "estadisticas_registradas": len(request.estadisticas),
+    }

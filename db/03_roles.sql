@@ -26,6 +26,7 @@ REVOKE EXECUTE ON ALL PROCEDURES IN SCHEMA uniselecciones FROM PUBLIC;
 GRANT USAGE ON SCHEMA uniselecciones TO uni_admin, u_api, u_analitica;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA uniselecciones TO uni_admin;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA uniselecciones TO uni_admin;
+GRANT USAGE, SELECT ON SEQUENCE seq_sede, seq_torneo TO u_api;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA uniselecciones TO uni_admin;
 GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA uniselecciones TO uni_admin;
 

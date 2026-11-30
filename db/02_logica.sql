@@ -572,7 +572,8 @@ DECLARE
     v_univ_local bigint;
     v_univ_sede bigint;
 BEGIN
-    IF p_id_sel_local = p_id_sel_visita THEN
+    IF p_id_sel_visita IS NOT NULL
+       AND p_id_sel_local = p_id_sel_visita THEN
         RAISE EXCEPTION 'Una selección no puede jugar contra sí misma'
             USING ERRCODE = '23514';
     END IF;

@@ -72,10 +72,16 @@ class _CoachManagementScreenState extends State<CoachManagementScreen> {
         await auth.postAuthenticated('/entrenador/rutinas', payload);
       } else if (kind == 'injury') {
         await auth.postAuthenticated('/entrenador/lesiones', payload);
-      } else {
+      } else if (kind == 'result') {
         final matchId = payload.remove('id_partido');
         await auth.putAuthenticated(
           '/entrenador/partidos/$matchId/resultado',
+          payload,
+        );
+      } else {
+        final matchId = payload.remove('id_partido');
+        await auth.putAuthenticated(
+          '/entrenador/partidos/$matchId/estadisticas',
           payload,
         );
       }
@@ -117,6 +123,12 @@ class _CoachManagementScreenState extends State<CoachManagementScreen> {
     final injuries = _list(_workspace['lesiones']);
     final matches = _list(_catalogs['partidos']);
     final players = _list(_catalogs['jugadores']);
+    final hasPendingMatch = matches.any(
+      (match) => match['estado'] == 'programado',
+    );
+    final hasCompletedMatch = matches.any(
+      (match) => match['estado'] == 'finalizado',
+    );
     final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
       appBar: AppBar(
@@ -180,11 +192,18 @@ class _CoachManagementScreenState extends State<CoachManagementScreen> {
                     label: const Text('Registrar lesión'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: _loading || matches.isEmpty
+                    onPressed: _loading || !hasPendingMatch || players.isEmpty
                         ? null
                         : () => _create('result'),
                     icon: const Icon(Icons.scoreboard_outlined),
-                    label: const Text('Capturar resultado'),
+                    label: const Text('Finalizar partido'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _loading || !hasCompletedMatch || players.isEmpty
+                        ? null
+                        : () => _create('stats'),
+                    icon: const Icon(Icons.query_stats),
+                    label: const Text('Registrar estadísticas'),
                   ),
                 ],
               ),
@@ -369,14 +388,18 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
     if (widget.players.isNotEmpty) {
       _playerId = widget.players.first['id_jugador'] as int;
     }
-    final scheduled = widget.matches.where((m) => m['estado'] != 'finalizado');
-    if (scheduled.isNotEmpty) _matchId = scheduled.first['id_partido'] as int;
-    if (widget.kind == 'result') {
+    final matches = widget.kind == 'stats'
+        ? widget.matches.where((match) => match['estado'] == 'finalizado')
+        : widget.matches.where((match) => match['estado'] == 'programado');
+    if (matches.isNotEmpty) _matchId = matches.first['id_partido'] as int;
+    if (widget.kind == 'result' || widget.kind == 'stats') {
       for (final player in widget.players) {
         final id = player['id_jugador'] as int;
         _statistics[id] = {
           for (final metric in _metrics.keys)
-            metric: TextEditingController(text: '0'),
+            metric: TextEditingController(
+              text: widget.kind == 'result' ? '0' : '',
+            ),
         };
       }
     }
@@ -405,7 +428,8 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
       'training' => 'Programar entrenamiento',
       'routine' => 'Asignar rutina',
       'injury' => 'Registrar lesión',
-      _ => 'Capturar resultado y estadísticas',
+      'result' => 'Finalizar partido',
+      _ => 'Registrar estadísticas del partido',
     };
     return AlertDialog(
       title: Text(title),
@@ -421,6 +445,7 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
                 if (widget.kind == 'routine') _routineFields(),
                 if (widget.kind == 'injury') _injuryFields(),
                 if (widget.kind == 'result') _resultFields(),
+                if (widget.kind == 'stats') _statisticsOnlyFields(),
               ],
             ),
           ),
@@ -434,7 +459,11 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
         FilledButton(
           onPressed: _submit,
           child: Text(
-            widget.kind == 'result' ? 'Guardar resultado' : 'Guardar',
+            widget.kind == 'result'
+                ? 'Guardar resultado'
+                : widget.kind == 'stats'
+                ? 'Guardar estadísticas'
+                : 'Guardar',
           ),
         ),
       ],
@@ -526,9 +555,9 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
     children: [
       DropdownButtonFormField<int>(
         initialValue: _matchId,
-        decoration: const InputDecoration(labelText: 'Partido'),
+        decoration: const InputDecoration(labelText: 'Partido pendiente'),
         items: widget.matches
-            .where((match) => match['estado'] != 'finalizado')
+            .where((match) => match['estado'] == 'programado')
             .map(
               (match) => DropdownMenuItem<int>(
                 value: match['id_partido'] as int,
@@ -539,7 +568,7 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
             )
             .toList(),
         validator: (value) =>
-            value == null ? 'No hay partido pendiente.' : null,
+            value == null ? 'Selecciona un partido pendiente.' : null,
         onChanged: (value) => setState(() => _matchId = value),
       ),
       const SizedBox(height: 12),
@@ -553,6 +582,44 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
         ],
       ),
       const SizedBox(height: 16),
+      _statisticsFields(optional: false),
+    ],
+  );
+
+  Widget _statisticsOnlyFields() => Column(
+    children: [
+      DropdownButtonFormField<int>(
+        initialValue: _matchId,
+        decoration: const InputDecoration(labelText: 'Partido terminado'),
+        items: widget.matches
+            .where((match) => match['estado'] == 'finalizado')
+            .map(
+              (match) => DropdownMenuItem<int>(
+                value: match['id_partido'] as int,
+                child: Text(
+                  '${match['seleccion_local']} vs '
+                  '${match['seleccion_visita']} · '
+                  '${match['marcador_local']}-${match['marcador_visita']}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            )
+            .toList(),
+        validator: (value) =>
+            value == null ? 'Selecciona un partido terminado.' : null,
+        onChanged: (value) => setState(() => _matchId = value),
+      ),
+      const SizedBox(height: 10),
+      const Text(
+        'Las estadísticas se agregarán al partido sin modificar su marcador.',
+      ),
+      const SizedBox(height: 10),
+      _statisticsFields(optional: true),
+    ],
+  );
+
+  Widget _statisticsFields({required bool optional}) => Column(
+    children: [
       Align(
         alignment: Alignment.centerLeft,
         child: Text(
@@ -581,7 +648,7 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
                   children: _metrics.entries
                       .map(
                         (metric) => SizedBox(
-                          width: 62,
+                          width: 72,
                           child: TextFormField(
                             controller: _statistics[id]![metric.key],
                             keyboardType: const TextInputType.numberWithOptions(
@@ -591,6 +658,15 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
                               labelText: metric.value,
                               isDense: true,
                             ),
+                            validator: (value) {
+                              final text = value?.trim() ?? '';
+                              if (optional && text.isEmpty) return null;
+                              final number = num.tryParse(text);
+                              if (number == null || number < 0) {
+                                return 'Inválido';
+                              }
+                              return null;
+                            },
                           ),
                         ),
                       )
@@ -755,11 +831,11 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
               : _observation.text.trim(),
         };
         break;
-      default:
+      case 'result':
         final stats = <Map<String, dynamic>>[];
         for (final entry in _statistics.entries) {
           for (final metric in _metrics.keys) {
-            final value = num.tryParse(entry.value[metric]!.text.trim()) ?? 0;
+            final value = num.parse(entry.value[metric]!.text.trim());
             stats.add({
               'id_jugador': entry.key,
               'metrica': metric,
@@ -774,6 +850,31 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
           'estadisticas': stats,
         };
         break;
+      case 'stats':
+        final stats = <Map<String, dynamic>>[];
+        for (final entry in _statistics.entries) {
+          for (final metric in _metrics.keys) {
+            final text = entry.value[metric]!.text.trim();
+            if (text.isEmpty) continue;
+            stats.add({
+              'id_jugador': entry.key,
+              'metrica': metric,
+              'valor': num.parse(text),
+            });
+          }
+        }
+        if (stats.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Captura al menos una estadística para guardar.'),
+            ),
+          );
+          return;
+        }
+        result = {'id_partido': _matchId, 'estadisticas': stats};
+        break;
+      default:
+        return;
     }
     Navigator.pop(context, result);
   }
