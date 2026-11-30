@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from uniselecciones_api.core.database import connect_db
 from uniselecciones_api.core.dependencies import get_current_user
@@ -19,8 +19,18 @@ router = APIRouter(prefix="/entrenador", tags=["entrenador"])
 
 
 class TrainingCreateRequest(BaseModel):
+    """Datos para programar una sesión de entrenamiento.
+
+    La instalación se puede indicar de dos maneras: con `id_sede`, cuando la
+    institución ya registró sedes, o con `sede`, escribiendo el nombre. La
+    segunda vía existe porque una institución recién creada no tiene ninguna
+    sede todavía: las sedes solo nacían al programar un partido, así que el
+    entrenador se quedaba sin ninguna opción que elegir y no podía guardar.
+    """
+
     id_seleccion: int = Field(gt=0)
-    id_sede: int = Field(gt=0)
+    id_sede: int | None = Field(default=None, gt=0)
+    sede: str | None = Field(default=None, max_length=160)
     fecha_hora: datetime
     tipo: str = Field(min_length=2, max_length=100)
     duracion_min: int = Field(ge=1, le=600)
@@ -29,6 +39,22 @@ class TrainingCreateRequest(BaseModel):
     @classmethod
     def normalize_type(cls, value: str) -> str:
         return " ".join(value.split())
+
+    @field_validator("sede")
+    @classmethod
+    def normalize_venue(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = " ".join(value.split())
+        return normalized or None
+
+    @model_validator(mode="after")
+    def require_venue(self) -> "TrainingCreateRequest":
+        if self.id_sede is None and (self.sede is None or len(self.sede) < 2):
+            raise ValueError(
+                "Indica la instalación: elige una registrada o escribe su nombre."
+            )
+        return self
 
 
 class RoutineCreateRequest(BaseModel):
@@ -180,19 +206,36 @@ def create_training(
                         status_code=status.HTTP_403_FORBIDDEN,
                         detail="No puedes programar sesiones para otra selección.",
                     )
-                cursor.execute(
-                    """
-                    SELECT id_sede
-                      FROM uniselecciones.sede
-                     WHERE id_sede = %s AND id_univ = %s
-                    """,
-                    (request.id_sede, current_user.id_univ),
-                )
-                if cursor.fetchone() is None:
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                        detail="Selecciona una sede de tu universidad.",
+                if request.id_sede is not None:
+                    cursor.execute(
+                        """
+                        SELECT id_sede
+                          FROM uniselecciones.sede
+                         WHERE id_sede = %s AND id_univ = %s
+                        """,
+                        (request.id_sede, current_user.id_univ),
                     )
+                    if cursor.fetchone() is None:
+                        raise HTTPException(
+                            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Selecciona una sede de tu universidad.",
+                        )
+                    venue_id = request.id_sede
+                else:
+                    # Mismo alta de sede que usa la institución al programar un
+                    # partido: si ya existe una con ese nombre se reutiliza, así
+                    # que escribir el mismo lugar dos veces no la duplica.
+                    cursor.execute(
+                        """
+                        INSERT INTO uniselecciones.sede (id_univ, nombre, tipo)
+                        VALUES (%s, %s, 'Instalación deportiva')
+                        ON CONFLICT (id_univ, nombre)
+                        DO UPDATE SET nombre = EXCLUDED.nombre
+                        RETURNING id_sede
+                        """,
+                        (current_user.id_univ, request.sede),
+                    )
+                    venue_id = cursor.fetchone()["id_sede"]
                 cursor.execute(
                     """
                     INSERT INTO uniselecciones.entrenamiento (
@@ -203,7 +246,7 @@ def create_training(
                     """,
                     (
                         request.id_seleccion,
-                        request.id_sede,
+                        venue_id,
                         request.fecha_hora,
                         request.tipo,
                         request.duracion_min,

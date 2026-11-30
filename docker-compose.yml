@@ -1,8 +1,49 @@
 services:
+  # Prepara los certificados TLS del nodo AGS antes de arrancar PostgreSQL.
+  #
+  # Por qué existe este servicio: PostgreSQL se niega a arrancar si la llave
+  # privada tiene permisos de grupo o de otros. Montar ./certs directamente
+  # dentro del contenedor funciona en Linux, donde el script de generación
+  # aplica `chown root:999` y `chmod 640`, pero NO en Windows ni en macOS: ahí
+  # el montaje llega con permisos abiertos y el nodo queda en reinicio
+  # permanente con el error "private key file has group or world access".
+  #
+  # La solución portátil es copiar los certificados a un volumen de Docker y
+  # ajustar ahí dueño y permisos, que es territorio Linux en cualquier equipo
+  # anfitrión. El servicio termina en cuanto acaba la copia.
+  pg_ags_tls_init:
+    image: postgres:16
+    profiles: [local, ags]
+    user: root
+    volumes:
+      - ./certs/postgres/ags/server:/tls-origen:ro
+      - pg_ags_certs:/tls
+    command:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        if [ ! -f /tls-origen/server.key ]; then
+          echo "ERROR: faltan los certificados TLS del nodo AGS." >&2
+          echo "Genéralos con scripts/generate_postgres_tls.sh (Linux/macOS)" >&2
+          echo "o con scripts/generate_postgres_tls.ps1 (Windows)." >&2
+          exit 1
+        fi
+        cp /tls-origen/server.crt /tls-origen/server.key /tls/
+        chown root:999 /tls/server.key
+        chmod 640 /tls/server.key
+        chown root:root /tls/server.crt
+        chmod 644 /tls/server.crt
+        echo "Certificados TLS listos para PostgreSQL AGS:"
+        ls -l /tls
+
   pg_ags:
     image: postgres:16
     profiles: [local, ags]
     restart: unless-stopped
+    depends_on:
+      pg_ags_tls_init:
+        condition: service_completed_successfully
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
@@ -11,7 +52,7 @@ services:
       - "${DB_BIND_IP:-127.0.0.1}:${PG_AGS_PORT:-5432}:5432"
     volumes:
       - pg_ags_data:/var/lib/postgresql/data
-      - ./certs/postgres/ags/server:/etc/postgresql/tls:ro
+      - pg_ags_certs:/etc/postgresql/tls:ro
     command:
       - postgres
       - -c
@@ -86,9 +127,14 @@ services:
       timeout: 5s
       retries: 5
 
+  # Buzón de correo de desarrollo. Va en todos los perfiles de nodo, no solo
+  # en "local": el alta de entrenadores y de jugadores envía la contraseña
+  # temporal por correo y, si no hay SMTP escuchando, la API responde 503 y
+  # NO crea la cuenta. Sin este servicio, un nodo levantado con el perfil
+  # "ags", "jalisco" o "zacatecas" no puede dar de alta a nadie.
   mailpit:
     image: axllent/mailpit:v1.34.0
-    profiles: [local]
+    profiles: [local, ags, jalisco, zacatecas]
     restart: unless-stopped
     ports:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
@@ -96,6 +142,7 @@ services:
 
 volumes:
   pg_ags_data:
+  pg_ags_certs:
   pg_jalisco_data:
   pg_zacatecas_data:
   mongo_analitica_data:

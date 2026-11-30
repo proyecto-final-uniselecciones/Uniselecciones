@@ -736,7 +736,11 @@ def set_account_status(
 def reset_account_password(
     user_id: int,
     current_user: Annotated[AuthenticatedUser, Depends(_institution_user)],
-) -> dict[str, str]:
+    # El tipo de retorno es dict[str, object] y no dict[str, str] porque la
+    # respuesta incluye el booleano "correo_enviado". Con la anotación de
+    # cadenas, FastAPI validaba la respuesta, rechazaba el booleano y la
+    # llamada terminaba en 500 aunque la contraseña sí se hubiera cambiado.
+) -> dict[str, object]:
     if user_id == current_user.id_usuario:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

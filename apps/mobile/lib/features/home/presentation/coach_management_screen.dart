@@ -352,6 +352,8 @@ class _CoachActionDialog extends StatefulWidget {
 class _CoachActionDialogState extends State<_CoachActionDialog> {
   final _form = GlobalKey<FormState>();
   final _type = TextEditingController();
+  // Nombre de la instalación cuando la institución aún no registró sedes.
+  final _venueName = TextEditingController();
   final _description = TextEditingController();
   final _durationOrDays = TextEditingController(text: '60');
   final _load = TextEditingController(text: '5');
@@ -408,6 +410,7 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
   @override
   void dispose() {
     _type.dispose();
+    _venueName.dispose();
     _description.dispose();
     _durationOrDays.dispose();
     _load.dispose();
@@ -474,21 +477,28 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
     children: [
       _selectionPicker(),
       const SizedBox(height: 12),
-      DropdownButtonFormField<int>(
-        initialValue: _venueId,
-        decoration: const InputDecoration(labelText: 'Instalación'),
-        items: widget.venues
-            .map(
-              (venue) => DropdownMenuItem(
-                value: venue['id_sede'] as int,
-                child: Text('${venue['nombre']} · ${venue['tipo']}'),
-              ),
-            )
-            .toList(),
-        validator: (value) =>
-            value == null ? 'La institución debe registrar una sede.' : null,
-        onChanged: (value) => setState(() => _venueId = value),
-      ),
+      // Si la institución todavía no tiene sedes registradas, el entrenador
+      // escribe el nombre de la instalación y la API la da de alta. Antes
+      // aquí solo había una lista desplegable: con la lista vacía no había
+      // nada que elegir y el formulario nunca se podía guardar.
+      if (widget.venues.isEmpty)
+        _field(_venueName, 'Instalación (escribe el nombre)')
+      else
+        DropdownButtonFormField<int>(
+          initialValue: _venueId,
+          decoration: const InputDecoration(labelText: 'Instalación'),
+          items: widget.venues
+              .map(
+                (venue) => DropdownMenuItem(
+                  value: venue['id_sede'] as int,
+                  child: Text('${venue['nombre']} · ${venue['tipo']}'),
+                ),
+              )
+              .toList(),
+          validator: (value) =>
+              value == null ? 'Elige la instalación del entrenamiento.' : null,
+          onChanged: (value) => setState(() => _venueId = value),
+        ),
       const SizedBox(height: 12),
       _field(_type, 'Tipo: técnica, físico, táctica…'),
       const SizedBox(height: 12),
@@ -805,7 +815,12 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
         );
         result = {
           'id_seleccion': _selectionId,
-          'id_sede': _venueId,
+          // Con sedes registradas se manda el identificador; sin ellas, el
+          // nombre escrito, y la API da de alta la instalación.
+          if (widget.venues.isNotEmpty)
+            'id_sede': _venueId
+          else
+            'sede': _venueName.text.trim(),
           'fecha_hora': start.toIso8601String(),
           'tipo': _type.text.trim(),
           'duracion_min': int.parse(_durationOrDays.text),
