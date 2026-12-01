@@ -5,7 +5,7 @@ from typing import Any
 
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import VerificationError
+from argon2.exceptions import InvalidHashError, VerificationError
 
 from uniselecciones_api.core.config import settings
 
@@ -22,7 +22,7 @@ def verify_password(password: str, password_hash: str) -> bool:
     """Compara la contraseña con un hash Argon2id sin propagar errores del hash."""
     try:
         return _password_hasher.verify(password_hash, password)
-    except VerificationError:
+    except (VerificationError, InvalidHashError):
         return False
 
 

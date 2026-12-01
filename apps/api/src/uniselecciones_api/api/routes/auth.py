@@ -4,7 +4,7 @@ import logging
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from psycopg.rows import dict_row
 
 from uniselecciones_api.core.config import settings
@@ -16,6 +16,7 @@ from uniselecciones_api.core.security import (
     perform_dummy_password_check,
     verify_password,
 )
+from uniselecciones_api.core.security_events import record_login_failure
 from uniselecciones_api.schemas.auth import (
     AuthenticatedUser,
     ChangePasswordRequest,
@@ -39,7 +40,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
         503: {"description": "La base de datos no está disponible."},
     },
 )
-def login(credentials: LoginRequest) -> LoginResponse:
+def login(credentials: LoginRequest, request: Request) -> LoginResponse:
     """Verifica credenciales contra PostgreSQL y devuelve un JWT."""
     try:
         with connect_db() as connection:
@@ -67,13 +68,25 @@ def login(credentials: LoginRequest) -> LoginResponse:
         ) from None
 
     if account is None:
+        record_login_failure(
+            request.client.host if request.client else None,
+            "invalid_credentials",
+        )
         perform_dummy_password_check(credentials.password)
         raise _invalid_credentials()
 
     if not verify_password(credentials.password, account["hash_clave"]):
+        record_login_failure(
+            request.client.host if request.client else None,
+            "invalid_credentials",
+        )
         raise _invalid_credentials()
 
     if not account["activo"]:
+        record_login_failure(
+            request.client.host if request.client else None,
+            "inactive_account",
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Esta cuenta está desactivada.",
