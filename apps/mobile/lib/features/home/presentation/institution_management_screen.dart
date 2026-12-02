@@ -363,7 +363,7 @@ class _InstitutionManagementScreenState
                   message: 'Aún no hay selecciones. Crea un entrenador para iniciar una.',
                 )
               else
-                ..._selections.map(_selectionCard),
+                _selectionGrid(),
               const SizedBox(height: 28),
               _SectionHeading(
                 icon: Icons.manage_accounts_outlined,
@@ -406,6 +406,36 @@ class _InstitutionManagementScreenState
       ),
     );
   }
+
+  Widget _selectionGrid() => LayoutBuilder(
+    builder: (context, constraints) {
+      final ordered = <Map<String, dynamic>>[];
+      final male = _selections.where((selection) => selection['rama'] == 'M');
+      final female = _selections.where((selection) => selection['rama'] == 'F');
+      if (male.isNotEmpty) ordered.add(male.first);
+      if (female.isNotEmpty) ordered.add(female.first);
+      final firstIds = ordered
+          .map((selection) => selection['id_seleccion'])
+          .toSet();
+      ordered.addAll(
+        _selections.where(
+          (selection) => !firstIds.contains(selection['id_seleccion']),
+        ),
+      );
+      final columns = constraints.maxWidth >= 560 ? 2 : 1;
+      final cardWidth = (constraints.maxWidth - (columns - 1) * 10) / columns;
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: ordered
+            .map(
+              (selection) =>
+                  SizedBox(width: cardWidth, child: _selectionCard(selection)),
+            )
+            .toList(),
+      );
+    },
+  );
 
   Widget _accountCard(Map<String, dynamic> account) {
     final active = account['activo'] == true;

@@ -230,6 +230,9 @@ CREATE TABLE IF NOT EXISTS partido (
     id_sel_local bigint NOT NULL,
     -- La selección visitante puede vivir en otro nodo; su existencia la valida la API.
     id_sel_visita bigint,
+    id_seleccion_calendario bigint NOT NULL,
+    nombre_local varchar(120),
+    nombre_visitante varchar(120),
     nombre_rival varchar(120),
     id_sede bigint NOT NULL,
     fecha_hora timestamp without time zone NOT NULL,
@@ -240,6 +243,10 @@ CREATE TABLE IF NOT EXISTS partido (
         CHECK (id_sel_visita IS NULL OR id_sel_local <> id_sel_visita),
     CONSTRAINT ck_partido_nombre_rival
         CHECK (nombre_rival IS NULL OR btrim(nombre_rival) <> ''),
+    CONSTRAINT ck_partido_nombre_local
+        CHECK (nombre_local IS NULL OR btrim(nombre_local) <> ''),
+    CONSTRAINT ck_partido_nombre_visitante
+        CHECK (nombre_visitante IS NULL OR btrim(nombre_visitante) <> ''),
     CONSTRAINT ck_partido_marcadores_no_negativos
         CHECK ((marcador_local IS NULL OR marcador_local >= 0)
            AND (marcador_visita IS NULL OR marcador_visita >= 0)),
@@ -248,6 +255,8 @@ CREATE TABLE IF NOT EXISTS partido (
                (marcador_local IS NOT NULL AND marcador_visita IS NOT NULL)),
     CONSTRAINT fk_partido_seleccion_local
         FOREIGN KEY (id_sel_local) REFERENCES seleccion (id_seleccion),
+    CONSTRAINT fk_partido_seleccion_calendario
+        FOREIGN KEY (id_seleccion_calendario) REFERENCES seleccion (id_seleccion),
     CONSTRAINT fk_partido_sede
         FOREIGN KEY (id_sede) REFERENCES sede (id_sede)
 );
@@ -304,6 +313,8 @@ CREATE INDEX IF NOT EXISTS ix_lesion_jugador_activa
     WHERE estado = 'activa';
 CREATE INDEX IF NOT EXISTS ix_partido_local_fecha
     ON partido (id_sel_local, fecha_hora);
+CREATE INDEX IF NOT EXISTS ix_partido_calendario_fecha
+    ON partido (id_seleccion_calendario, fecha_hora);
 CREATE INDEX IF NOT EXISTS ix_partido_visita_fecha
     ON partido (id_sel_visita, fecha_hora);
 CREATE INDEX IF NOT EXISTS ix_estadistica_jugador_metrica

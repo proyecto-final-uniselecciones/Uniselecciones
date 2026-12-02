@@ -15,11 +15,22 @@ class _MatchResultDialogState extends State<MatchResultDialog> {
   final _visitorScore = TextEditingController();
   int? _matchId;
 
+  List<Map<String, dynamic>> get _pendingMatches => widget.matches
+      .where((match) => match['estado'] == 'programado')
+      .toList(growable: false);
+
+  Map<String, dynamic>? get _selectedMatch {
+    for (final match in _pendingMatches) {
+      if (match['id_partido'] == _matchId) return match;
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
-    if (widget.matches.isNotEmpty) {
-      _matchId = widget.matches.first['id_partido'] as int;
+    if (_pendingMatches.isNotEmpty) {
+      _matchId = _pendingMatches.first['id_partido'] as int;
     }
   }
 
@@ -39,7 +50,8 @@ class _MatchResultDialogState extends State<MatchResultDialog> {
   }
 
   void _save() {
-    if (!(_formKey.currentState?.validate() ?? false) || _matchId == null) {
+    if (!(_formKey.currentState?.validate() ?? false) ||
+        _selectedMatch == null) {
       return;
     }
     Navigator.pop(context, {
@@ -50,73 +62,94 @@ class _MatchResultDialogState extends State<MatchResultDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Registrar resultado'),
-    content: SizedBox(
-      width: 500,
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<int>(
-              initialValue: _matchId,
-              decoration: const InputDecoration(
-                labelText: 'Partido pendiente',
-                prefixIcon: Icon(Icons.sports_basketball),
-              ),
-              items: widget.matches
-                  .map(
-                    (match) => DropdownMenuItem<int>(
-                      value: match['id_partido'] as int,
-                      child: Text(
-                        '${match['seleccion_local']} vs '
-                        '${match['seleccion_visita']}',
-                        overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) {
+    final localName =
+        _selectedMatch?['seleccion_local'] as String? ?? 'Equipo local';
+    final visitorName =
+        _selectedMatch?['seleccion_visita'] as String? ?? 'Equipo visitante';
+
+    return AlertDialog(
+      title: const Text('Registrar resultado'),
+      content: SizedBox(
+        width: 500,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: _matchId,
+                decoration: const InputDecoration(
+                  labelText: 'Partido pendiente',
+                  prefixIcon: Icon(Icons.sports_basketball),
+                ),
+                items: _pendingMatches
+                    .map(
+                      (match) => DropdownMenuItem<int>(
+                        value: match['id_partido'] as int,
+                        child: Text(
+                          '${match['seleccion_local']} vs '
+                          '${match['seleccion_visita']}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  )
-                  .toList(),
-              validator: (value) =>
-                  value == null ? 'Selecciona un partido pendiente.' : null,
-              onChanged: (value) => setState(() => _matchId = value),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _localScore,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Marcador de tu selección',
-                    ),
-                    validator: _validateScore,
-                  ),
+                    )
+                    .toList(),
+                validator: (value) =>
+                    value == null ? 'Selecciona un partido pendiente.' : null,
+                onChanged: (value) {
+                  setState(() {
+                    _matchId = value;
+                    _localScore.clear();
+                    _visitorScore.clear();
+                  });
+                },
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Local: $localName · Visitante: $visitorName',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _visitorScore,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Marcador del rival',
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _localScore,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Marcador local',
+                      ),
+                      validator: _validateScore,
                     ),
-                    validator: _validateScore,
                   ),
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _visitorScore,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Marcador visitante',
+                      ),
+                      validator: _validateScore,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancelar'),
-      ),
-      FilledButton(onPressed: _save, child: const Text('Guardar resultado')),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Guardar resultado')),
+      ],
+    );
+  }
 }

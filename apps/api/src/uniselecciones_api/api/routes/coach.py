@@ -153,22 +153,25 @@ def coach_catalogs(
                 cursor.execute(
                     """
                     SELECT p.id_partido, p.id_sel_local, p.id_sel_visita,
+                           p.id_seleccion_calendario,
                            p.marcador_local, p.marcador_visita,
                            p.fecha_hora, p.estado::text AS estado,
-                           t.nombre AS torneo, sl.nombre AS seleccion_local,
-                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
-                               AS seleccion_visita
+                           t.nombre AS torneo,
+                           COALESCE(NULLIF(p.nombre_local, ''), sl.nombre)
+                               AS seleccion_local,
+                           COALESCE(NULLIF(p.nombre_visitante, ''),
+                                    NULLIF(p.nombre_rival, ''), sv.nombre,
+                                    'Visitante') AS seleccion_visita
                       FROM uniselecciones.partido AS p
                       JOIN uniselecciones.torneo AS t ON t.id_torneo = p.id_torneo
                       JOIN uniselecciones.seleccion AS sl
                         ON sl.id_seleccion = p.id_sel_local
                       LEFT JOIN uniselecciones.seleccion AS sv
                         ON sv.id_seleccion = p.id_sel_visita
-                     WHERE p.id_sel_local = ANY(%s::bigint[])
-                        OR p.id_sel_visita = ANY(%s::bigint[])
+                     WHERE p.id_seleccion_calendario = ANY(%s::bigint[])
                      ORDER BY p.fecha_hora DESC
                     """,
-                    (selection_ids, selection_ids),
+                    (selection_ids,),
                 )
                 matches = cursor.fetchall()
     except psycopg.Error:
@@ -410,12 +413,12 @@ def record_match_result(
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
-                    SELECT p.id_partido, p.id_sel_local, p.id_sel_visita
+                    SELECT p.id_partido, p.id_seleccion_calendario
                       FROM uniselecciones.partido AS p
                       JOIN uniselecciones.seleccion AS s
                         ON s.id_entrenador = %s
                      WHERE p.id_partido = %s
-                       AND s.id_seleccion IN (p.id_sel_local, p.id_sel_visita)
+                       AND s.id_seleccion = p.id_seleccion_calendario
                      LIMIT 1
                     """,
                     (current_user.id_usuario, match_id),
@@ -435,12 +438,11 @@ def record_match_result(
                       JOIN uniselecciones.seleccion AS s
                         ON s.id_seleccion = j.id_seleccion
                      WHERE s.id_entrenador = %s
-                       AND s.id_seleccion IN (%s, %s)
+                       AND s.id_seleccion = %s
                     """,
                     (
                         current_user.id_usuario,
-                        match["id_sel_local"],
-                        match["id_sel_visita"],
+                        match["id_seleccion_calendario"],
                     ),
                 )
                 owned_player_ids = {row["id_jugador"] for row in cursor.fetchall()}
@@ -506,13 +508,13 @@ def record_match_statistics(
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(
                     """
-                    SELECT p.id_partido, p.id_sel_local, p.id_sel_visita,
+                    SELECT p.id_partido, p.id_seleccion_calendario,
                            p.estado::text AS estado
                       FROM uniselecciones.partido AS p
                       JOIN uniselecciones.seleccion AS s
                         ON s.id_entrenador = %s
                      WHERE p.id_partido = %s
-                       AND s.id_seleccion IN (p.id_sel_local, p.id_sel_visita)
+                       AND s.id_seleccion = p.id_seleccion_calendario
                      LIMIT 1
                     """,
                     (current_user.id_usuario, match_id),
@@ -541,12 +543,11 @@ def record_match_statistics(
                       JOIN uniselecciones.seleccion AS s
                         ON s.id_seleccion = j.id_seleccion
                      WHERE s.id_entrenador = %s
-                       AND s.id_seleccion IN (%s, %s)
+                       AND s.id_seleccion = %s
                     """,
                     (
                         current_user.id_usuario,
-                        match["id_sel_local"],
-                        match["id_sel_visita"],
+                        match["id_seleccion_calendario"],
                     ),
                 )
                 owned_player_ids = {row["id_jugador"] for row in cursor.fetchall()}

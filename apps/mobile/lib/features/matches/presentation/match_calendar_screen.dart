@@ -73,7 +73,9 @@ class _MatchCalendarScreenState extends State<MatchCalendarScreen> {
               ? allMatches
               : allMatches
                     .where((match) {
-                      return match['id_sel_local'] == selectedSelectionId ||
+                      return match['id_seleccion_calendario'] ==
+                              selectedSelectionId ||
+                          match['id_sel_local'] == selectedSelectionId ||
                           match['id_sel_visita'] == selectedSelectionId;
                     })
                     .toList(growable: false);

@@ -219,13 +219,16 @@ cada conexión. La conexión de analítica también fija `app.seudonimo_key`. En
 entornos con réplica síncrona, debe activar `app.enforce_cp`; el perfil local
 sin réplica lo deja desactivado.
 
-Después de cargar el esquema, la lógica y los roles, aplica
-`08_programacion_partidos.sql` en cada nodo:
+Después de cargar el esquema, la lógica y los roles, aplica las migraciones
+`08_programacion_partidos.sql` y `09_calendario_local_visitante.sql` en cada nodo:
 
 ```powershell
 psql -h localhost -p 5432 -U uniselecciones -d uniselecciones -v id_inicio=1000000 -f db/08_programacion_partidos.sql
+psql -h localhost -p 5432 -U uniselecciones -d uniselecciones -f db/09_calendario_local_visitante.sql
 psql -h localhost -p 5433 -U uniselecciones -d uniselecciones -v id_inicio=2000000 -f db/08_programacion_partidos.sql
+psql -h localhost -p 5433 -U uniselecciones -d uniselecciones -f db/09_calendario_local_visitante.sql
 psql -h localhost -p 5434 -U uniselecciones -d uniselecciones -v id_inicio=3000000 -f db/08_programacion_partidos.sql
+psql -h localhost -p 5434 -U uniselecciones -d uniselecciones -f db/09_calendario_local_visitante.sql
 ```
 
 `03_roles.sql` crea roles de privilegios sin contraseña. Las cuentas de inicio
@@ -291,6 +294,12 @@ de institución. La selección se valida contra la universidad autenticada; el
 entrenador y los jugadores consultan los partidos asociados con su selección.
 La pantalla de calendario permite a una institución con varios equipos filtrar
 por selección. La migración no agrega tablas al modelo de 12.
+
+`09_calendario_local_visitante.sql` separa la selección propietaria del
+calendario de los nombres mostrados en cancha y conserva el orden equipo local
+(izquierda) y visitante (derecha). También asocia cada partido al calendario
+de su selección y permite mostrar por separado partidos próximos y finalizados.
+No agrega tablas al modelo de 12.
 
 No se deben compartir las credenciales ni las llaves criptográficas del archivo
 `.env`.
