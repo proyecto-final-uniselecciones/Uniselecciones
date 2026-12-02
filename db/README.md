@@ -311,3 +311,37 @@ existe y agrega tres usuarios ficticios con roles distintos para probar
 permisos. Comparte la contraseña temporal `UniDemo#2026`; úsala solo en la base
 local de desarrollo. No son cuentas reales y el inicio de sesión de Flutter
 puede probarse contra FastAPI en el nodo local de Aguascalientes.
+
+## Carga sintética de 100000 registros
+
+`apps/api/scripts/generate_synthetic_data.py` crea entrenamientos sintéticos
+reproducibles y los distribuye entre los tres nodos PostgreSQL. No usa nombres,
+matrículas, correos ni información médica reales. Crea una cuenta de entrenador
+y una selección por nodo solo si hacen falta; ambas quedan desactivadas y usan
+un correo del dominio reservado `example.invalid`.
+
+Primero configura `.env` a partir de `.env.example`, levanta los tres nodos y
+aplica el esquema, la lógica y el catálogo de universidades en cada uno. Desde
+PowerShell, usa el entorno virtual de la API:
+
+```powershell
+Set-Location apps/api
+.\.venv\Scripts\Activate.ps1
+python scripts/generate_synthetic_data.py --rows 100000 --seed 20261201
+python scripts/generate_synthetic_data.py --rows 100000 --seed 20261201 --apply
+```
+
+El primer comando muestra el reparto sin conectarse. `--apply` reemplaza la
+carga anterior marcada como `SINTETICO ISSUE9` en AGS, Jalisco y Zacatecas.
+Puedes usar `--rows` para cargar más de cien mil registros; valores menores se
+rechazan para conservar el criterio del issue. La semilla hace reproducibles
+las fechas, tipos y duraciones.
+
+Para retirar únicamente las filas de entrenamiento creadas por el script:
+
+```powershell
+python scripts/generate_synthetic_data.py --cleanup --apply
+```
+
+La limpieza conserva las cuentas, selecciones y sedes sintéticas desactivadas
+para poder repetir la carga. No uses `--apply` contra una base de producción.
