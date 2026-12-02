@@ -11,7 +11,8 @@ class MatchScheduleDialog extends StatefulWidget {
 
 class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _rival = TextEditingController();
+  final _localTeam = TextEditingController();
+  final _visitorTeam = TextEditingController();
   final _place = TextEditingController();
   final _localScore = TextEditingController();
   final _visitorScore = TextEditingController();
@@ -35,7 +36,8 @@ class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
 
   @override
   void dispose() {
-    _rival.dispose();
+    _localTeam.dispose();
+    _visitorTeam.dispose();
     _place.dispose();
     _localScore.dispose();
     _visitorScore.dispose();
@@ -71,6 +73,15 @@ class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
   String? _requiredText(String? value, String label) =>
       (value == null || value.trim().length < 2) ? 'Escribe $label.' : null;
 
+  String? _teamValidator(String? value, String otherTeam, String label) {
+    final requiredError = _requiredText(value, label);
+    if (requiredError != null) return requiredError;
+    if (value!.trim().toLowerCase() == otherTeam.trim().toLowerCase()) {
+      return 'Los equipos deben ser distintos.';
+    }
+    return null;
+  }
+
   String? _scoreValidator(String? value) {
     final score = int.tryParse(value?.trim() ?? '');
     if (score == null || score < 0 || score > 999) {
@@ -102,7 +113,8 @@ class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
     }
     Navigator.pop(context, {
       'id_seleccion': _selectionId,
-      'rival': _rival.text.trim(),
+      'equipo_local': _localTeam.text.trim(),
+      'equipo_visitante': _visitorTeam.text.trim(),
       'fecha_hora': scheduledAt.toIso8601String(),
       'lugar': _place.text.trim(),
       'estado': _state,
@@ -143,18 +155,50 @@ class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
                     .toList(),
                 validator: (value) =>
                     value == null ? 'Selecciona una selección.' : null,
-                onChanged: (value) => setState(() => _selectionId = value),
+                onChanged: (value) {
+                  setState(() {
+                    _selectionId = value;
+                    _localScore.clear();
+                    _visitorScore.clear();
+                  });
+                },
+              ),
+              const SizedBox(height: 4),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Equipo 1 aparecerá a la izquierda como local; equipo 2, a la derecha como visitante.',
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
-                controller: _rival,
+                controller: _localTeam,
                 maxLength: 120,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(
-                  labelText: 'Nombre del rival',
+                  labelText: 'Equipo 1 · Local',
                   prefixIcon: Icon(Icons.groups_outlined),
                 ),
-                validator: (value) => _requiredText(value, 'el rival'),
+                validator: (value) => _teamValidator(
+                  value,
+                  _visitorTeam.text,
+                  'el nombre del equipo local',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _visitorTeam,
+                maxLength: 120,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Equipo 2 · Visitante',
+                  prefixIcon: Icon(Icons.groups_outlined),
+                ),
+                validator: (value) => _teamValidator(
+                  value,
+                  _localTeam.text,
+                  'el nombre del equipo visitante',
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -197,6 +241,15 @@ class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
               ),
               if (_state == 'finalizado') ...[
                 const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'El marcador local corresponde al equipo 1 (izquierda); '
+                    'el visitante corresponde al equipo 2 (derecha).',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -204,7 +257,7 @@ class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
                         controller: _localScore,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'Marcador de tu selección',
+                          labelText: 'Marcador local',
                         ),
                         validator: _scoreValidator,
                       ),
@@ -215,7 +268,7 @@ class _MatchScheduleDialogState extends State<MatchScheduleDialog> {
                         controller: _visitorScore,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
-                          labelText: 'Marcador del rival',
+                          labelText: 'Marcador visitante',
                         ),
                         validator: _scoreValidator,
                       ),

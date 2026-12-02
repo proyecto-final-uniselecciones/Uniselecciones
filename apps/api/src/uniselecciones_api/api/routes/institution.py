@@ -96,14 +96,15 @@ class MatchCreateRequest(BaseModel):
     """Registra un partido programado o un resultado histórico."""
 
     id_seleccion: int = Field(gt=0)
-    rival: str = Field(min_length=2, max_length=120)
+    equipo_local: str = Field(min_length=2, max_length=120)
+    equipo_visitante: str = Field(min_length=2, max_length=120)
     fecha_hora: datetime
     lugar: str = Field(min_length=2, max_length=160)
     estado: Literal["programado", "finalizado"] = "programado"
     marcador_local: int | None = Field(default=None, ge=0, le=999)
     marcador_visita: int | None = Field(default=None, ge=0, le=999)
 
-    @field_validator("rival", "lugar")
+    @field_validator("equipo_local", "equipo_visitante", "lugar")
     @classmethod
     def normalize_match_text(cls, value: str) -> str:
         normalized = " ".join(value.split())
@@ -113,6 +114,8 @@ class MatchCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_result(self) -> "MatchCreateRequest":
+        if self.equipo_local.casefold() == self.equipo_visitante.casefold():
+            raise ValueError("El equipo local y el visitante deben ser distintos.")
         has_score = self.marcador_local is not None and self.marcador_visita is not None
         if self.estado == "finalizado" and not has_score:
             raise ValueError("Un partido finalizado requiere ambos marcadores.")
@@ -194,11 +197,17 @@ def institution_management(
                     """
                     SELECT p.id_partido, p.fecha_hora, p.estado::text AS estado,
                            p.marcador_local, p.marcador_visita,
-                           p.id_sel_local, sl.nombre AS seleccion_local,
-                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
-                               AS seleccion_visita,
+                           p.id_seleccion_calendario,
+                           sc.nombre AS seleccion_calendario,
+                           COALESCE(NULLIF(p.nombre_local, ''), sl.nombre)
+                               AS seleccion_local,
+                           COALESCE(NULLIF(p.nombre_visitante, ''),
+                                    NULLIF(p.nombre_rival, ''), sv.nombre,
+                                    'Visitante') AS seleccion_visita,
                            t.nombre AS torneo, sd.nombre AS sede
                       FROM uniselecciones.partido AS p
+                      JOIN uniselecciones.seleccion AS sc
+                        ON sc.id_seleccion = p.id_seleccion_calendario
                       JOIN uniselecciones.seleccion AS sl
                         ON sl.id_seleccion = p.id_sel_local
                       LEFT JOIN uniselecciones.seleccion AS sv
@@ -207,7 +216,7 @@ def institution_management(
                         ON t.id_torneo = p.id_torneo
                       JOIN uniselecciones.sede AS sd
                         ON sd.id_sede = p.id_sede
-                     WHERE sl.id_univ = %s
+                     WHERE sc.id_univ = %s
                      ORDER BY p.fecha_hora DESC
                     """,
                     (current_user.id_univ,),
@@ -226,7 +235,7 @@ def institution_management(
 @router.post(
     "/partidos",
     status_code=status.HTTP_201_CREATED,
-    summary="Programar un partido para una selección",
+    summary="Registrar dos equipos en el calendario de una selección",
     responses={
         403: {"description": "Solo la institución puede programar partidos."},
         409: {"description": "La selección ya tiene partido o la sede está ocupada."},
@@ -238,7 +247,7 @@ def create_match(
     request: MatchCreateRequest,
     current_user: Annotated[AuthenticatedUser, Depends(_institution_user)],
 ) -> dict[str, object]:
-    """Registra rival, fecha y sede para un equipo administrado por la institución."""
+    """Registra equipos local/visitante en el calendario de una selección."""
     try:
         with connect_db() as connection:
             with connection.cursor(row_factory=dict_row) as cursor:
@@ -319,14 +328,23 @@ def create_match(
                 cursor.execute(
                     """
                     UPDATE uniselecciones.partido
-                       SET nombre_rival = %s
+                       SET id_seleccion_calendario = %s,
+                           nombre_local = %s,
+                           nombre_visitante = %s,
+                           nombre_rival = NULL
                      WHERE id_partido = %s
                     RETURNING id_partido, id_sel_local, id_sel_visita,
-                              nombre_rival, id_sede, fecha_hora,
+                              id_seleccion_calendario, nombre_local,
+                              nombre_visitante, id_sede, fecha_hora,
                               marcador_local, marcador_visita,
                               estado::text AS estado
                     """,
-                    (request.rival, match_id),
+                    (
+                        request.id_seleccion,
+                        request.equipo_local,
+                        request.equipo_visitante,
+                        match_id,
+                    ),
                 )
                 match = cursor.fetchone()
     except HTTPException:
@@ -380,7 +398,7 @@ def finalize_match(
                     SELECT p.estado::text AS estado
                       FROM uniselecciones.partido AS p
                       JOIN uniselecciones.seleccion AS s
-                        ON s.id_seleccion = p.id_sel_local
+                        ON s.id_seleccion = p.id_seleccion_calendario
                      WHERE p.id_partido = %s
                        AND s.id_univ = %s
                     """,

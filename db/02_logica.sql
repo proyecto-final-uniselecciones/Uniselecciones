@@ -619,9 +619,11 @@ BEGIN
     END IF;
 
     INSERT INTO partido (
-        id_torneo, id_sel_local, id_sel_visita, id_sede, fecha_hora
+        id_torneo, id_sel_local, id_sel_visita, id_seleccion_calendario,
+        id_sede, fecha_hora
     ) VALUES (
-        p_id_torneo, p_id_sel_local, p_id_sel_visita, p_id_sede, p_fecha_hora
+        p_id_torneo, p_id_sel_local, p_id_sel_visita, p_id_sel_local,
+        p_id_sede, p_fecha_hora
     );
 END;
 $$;

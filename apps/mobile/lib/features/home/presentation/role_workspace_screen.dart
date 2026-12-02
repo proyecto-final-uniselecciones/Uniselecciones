@@ -175,23 +175,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
               message: 'Aún no hay selecciones. Crea un entrenador para iniciar una.',
             )
           else
-            ...selections.map((selection) {
-              final teamPlayers = players
-                  .where(
-                    (player) =>
-                        player['id_seleccion'] == selection['id_seleccion'],
-                  )
-                  .length;
-              return _DataCard(
-                icon: Icons.groups_2_outlined,
-                accent: accent,
-                title: selection['nombre'] as String? ?? 'Selección',
-                subtitle:
-                    '${selection['rama'] == 'F' ? 'Femenil' : 'Varonil'} · '
-                    'Entrenador: ${selection['entrenador'] ?? '—'} · $teamPlayers jugadores',
-                trailing: selection['activa'] == true ? 'Activa' : 'Inactiva',
-              );
-            }),
+            _institutionSelectionGrid(selections, players, accent),
           const SizedBox(height: 26),
           _section(
             'Calendario de partidos',
@@ -199,7 +183,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
             accent,
           ),
           const SizedBox(height: 10),
-          _matchList(context, matches, accent),
+          _institutionMatchGroups(context, selections, matches, accent),
           const SizedBox(height: 4),
           _calendarButton(context, accent),
         ] else if (isCoach) ...[
@@ -431,6 +415,111 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     trailing: training['seleccion'] as String? ?? '',
   );
 
+  List<Map<String, dynamic>> _orderedInstitutionSelections(
+    List<Map<String, dynamic>> selections,
+  ) {
+    final ordered = <Map<String, dynamic>>[];
+    final male = selections.where((selection) => selection['rama'] == 'M');
+    final female = selections.where((selection) => selection['rama'] == 'F');
+    if (male.isNotEmpty) ordered.add(male.first);
+    if (female.isNotEmpty) ordered.add(female.first);
+    final firstIds = ordered
+        .map((selection) => selection['id_seleccion'])
+        .toSet();
+    ordered.addAll(
+      selections.where(
+        (selection) => !firstIds.contains(selection['id_seleccion']),
+      ),
+    );
+    return ordered;
+  }
+
+  Widget _institutionSelectionGrid(
+    List<Map<String, dynamic>> selections,
+    List<Map<String, dynamic>> players,
+    Color accent,
+  ) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 560 ? 2 : 1;
+      final cardWidth = (constraints.maxWidth - (columns - 1) * 12) / columns;
+      return Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: _orderedInstitutionSelections(selections).map((selection) {
+          final teamPlayers = players
+              .where(
+                (player) => player['id_seleccion'] == selection['id_seleccion'],
+              )
+              .length;
+          return SizedBox(
+            width: cardWidth,
+            child: _DataCard(
+              icon: Icons.groups_2_outlined,
+              accent: accent,
+              title: selection['nombre'] as String? ?? 'Selección',
+              subtitle:
+                  '${selection['rama'] == 'F' ? 'Femenil' : 'Varonil'} · '
+                  'Entrenador: ${selection['entrenador'] ?? '—'} · '
+                  '$teamPlayers jugadores',
+              trailing: selection['activa'] == true ? 'Activa' : 'Inactiva',
+            ),
+          );
+        }).toList(),
+      );
+    },
+  );
+
+  Widget _institutionMatchGroups(
+    BuildContext context,
+    List<Map<String, dynamic>> selections,
+    List<Map<String, dynamic>> matches,
+    Color accent,
+  ) {
+    if (selections.isEmpty) {
+      return const _EmptyPanel(
+        message: 'Crea una selección para comenzar su calendario.',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: _orderedInstitutionSelections(selections).map((selection) {
+        final selectionMatches = matches
+            .where(
+              (match) =>
+                  match['id_seleccion_calendario'] == selection['id_seleccion'],
+            )
+            .toList(growable: false);
+        final upcoming = selectionMatches
+            .where((match) => match['estado'] == 'programado')
+            .toList(growable: false);
+        final finished = selectionMatches
+            .where((match) => match['estado'] == 'finalizado')
+            .toList(growable: false);
+        final branch = selection['rama'] == 'F' ? 'Femenil' : 'Varonil';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '$branch · ${selection['nombre'] ?? 'Selección'}',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text('Próximos partidos (${upcoming.length})'),
+              const SizedBox(height: 6),
+              _matchList(context, upcoming, accent),
+              const SizedBox(height: 8),
+              Text('Partidos finalizados (${finished.length})'),
+              const SizedBox(height: 6),
+              _matchList(context, finished, accent),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   Widget _matchList(
     BuildContext context,
     List<Map<String, dynamic>> matches,
@@ -438,7 +527,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
   ) {
     if (matches.isEmpty) {
       return const _EmptyPanel(
-        message: 'No hay partidos registrados para esta selección.',
+        message: 'No hay partidos registrados en esta sección.',
       );
     }
     return Column(

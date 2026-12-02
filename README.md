@@ -60,6 +60,7 @@ db/
   04_datos_demo.sql            Tres cuentas sintéticas para desarrollo local
   06_catalogo_universidades.sql Catálogo inicial de instituciones afiliadas
   08_programacion_partidos.sql Migración para programación institucional de partidos
+  09_calendario_local_visitante.sql Calendario por selección y equipos local/visitante
 .env.example                   Variables de entorno de ejemplo
 docker-compose.yml             Tres nodos PostgreSQL y MongoDB de analítica
 docker-compose.ha.yml          Standby PostgreSQL por región y recuperación

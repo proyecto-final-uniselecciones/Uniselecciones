@@ -121,9 +121,12 @@ def get_workspace(
                     """
                     SELECT p.id_partido, p.id_torneo, t.nombre AS torneo,
                            t.temporada, p.id_sel_local, p.id_sel_visita,
-                           sl.nombre AS seleccion_local,
-                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
-                               AS seleccion_visita,
+                           p.id_seleccion_calendario,
+                           COALESCE(NULLIF(p.nombre_local, ''), sl.nombre)
+                               AS seleccion_local,
+                           COALESCE(NULLIF(p.nombre_visitante, ''),
+                                    NULLIF(p.nombre_rival, ''), sv.nombre,
+                                    'Visitante') AS seleccion_visita,
                            p.fecha_hora, sd.nombre AS sede,
                            p.marcador_local, p.marcador_visita,
                            p.estado::text AS estado
@@ -136,12 +139,11 @@ def get_workspace(
                         ON sv.id_seleccion = p.id_sel_visita
                       JOIN uniselecciones.sede AS sd
                         ON sd.id_sede = p.id_sede
-                     WHERE p.id_sel_local = ANY(%s::bigint[])
-                        OR p.id_sel_visita = ANY(%s::bigint[])
+                     WHERE p.id_seleccion_calendario = ANY(%s::bigint[])
                      ORDER BY p.fecha_hora DESC
                      LIMIT 30
                     """,
-                    (selection_ids, selection_ids),
+                    (selection_ids,),
                 )
                 matches = cursor.fetchall()
 
@@ -279,9 +281,12 @@ def get_match_detail(
                     """
                     SELECT p.id_partido, p.id_torneo, t.nombre AS torneo,
                            t.temporada, p.id_sel_local, p.id_sel_visita,
-                           sl.nombre AS seleccion_local,
-                           COALESCE(NULLIF(p.nombre_rival, ''), sv.nombre, 'Rival')
-                               AS seleccion_visita,
+                           p.id_seleccion_calendario,
+                           COALESCE(NULLIF(p.nombre_local, ''), sl.nombre)
+                               AS seleccion_local,
+                           COALESCE(NULLIF(p.nombre_visitante, ''),
+                                    NULLIF(p.nombre_rival, ''), sv.nombre,
+                                    'Visitante') AS seleccion_visita,
                            p.fecha_hora, sd.nombre AS sede,
                            p.marcador_local, p.marcador_visita,
                            p.estado::text AS estado
@@ -295,12 +300,9 @@ def get_match_detail(
                       JOIN uniselecciones.sede AS sd
                         ON sd.id_sede = p.id_sede
                      WHERE p.id_partido = %s
-                       AND (
-                           p.id_sel_local = ANY(%s::bigint[])
-                           OR p.id_sel_visita = ANY(%s::bigint[])
-                       )
+                       AND p.id_seleccion_calendario = ANY(%s::bigint[])
                     """,
-                    (match_id, selection_ids, selection_ids),
+                    (match_id, selection_ids),
                 )
                 match = cursor.fetchone()
                 if match is None:
