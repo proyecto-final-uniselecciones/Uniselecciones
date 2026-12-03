@@ -13,6 +13,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from uniselecciones_api.core.database import connect_db
 from uniselecciones_api.core.dependencies import get_current_user
+from uniselecciones_api.core.institution_analytics import (
+    build_institution_analytics,
+)
 from uniselecciones_api.core.mailer import (
     EmailDeliveryError,
     send_temporary_access_email,
@@ -230,6 +233,101 @@ def institution_management(
         ) from None
 
     return {"selecciones": selections, "cuentas": accounts, "partidos": matches}
+
+
+@router.get(
+    "/analitica",
+    summary="Generar gráficas deportivas con datos de la institución",
+    responses={
+        403: {"description": "Solo una institución puede ver estas gráficas."},
+        503: {"description": "No se pudieron cargar las selecciones."},
+    },
+)
+def institution_analytics(
+    current_user: Annotated[AuthenticatedUser, Depends(_institution_user)],
+) -> dict[str, object]:
+    """Grafica estadísticas y resultados guardados por las selecciones propias."""
+    try:
+        with connect_db() as connection:
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(
+                    """
+                    SELECT id_seleccion, nombre, rama::text AS rama
+                      FROM uniselecciones.seleccion
+                     WHERE id_univ = %s
+                     ORDER BY rama, nombre
+                    """,
+                    (current_user.id_univ,),
+                )
+                selections = cursor.fetchall()
+
+                cursor.execute(
+                    """
+                    SELECT s.id_seleccion, j.id_jugador, j.nombre AS jugador,
+                           e.metrica::text AS metrica,
+                           SUM(e.valor)::float AS total
+                      FROM uniselecciones.estadistica AS e
+                      JOIN uniselecciones.partido AS p
+                        ON p.id_partido = e.id_partido
+                      JOIN uniselecciones.jugador AS j
+                        ON j.id_jugador = e.id_jugador
+                      JOIN uniselecciones.seleccion AS s
+                        ON s.id_seleccion = j.id_seleccion
+                     WHERE s.id_univ = %s
+                       AND p.estado = 'finalizado'
+                     GROUP BY s.id_seleccion, j.id_jugador, j.nombre, e.metrica
+                     ORDER BY s.id_seleccion, j.nombre, e.metrica
+                    """,
+                    (current_user.id_univ,),
+                )
+                statistics = cursor.fetchall()
+
+                cursor.execute(
+                    """
+                    SELECT s.id_seleccion, s.nombre,
+                           COUNT(p.id_partido) FILTER (
+                               WHERE (p.id_sel_local = s.id_seleccion
+                                      AND p.marcador_local > p.marcador_visita)
+                                  OR (p.id_sel_visita = s.id_seleccion
+                                      AND p.marcador_visita > p.marcador_local)
+                           )::int AS ganados,
+                           COUNT(p.id_partido) FILTER (
+                               WHERE (p.id_sel_local = s.id_seleccion
+                                      AND p.marcador_local < p.marcador_visita)
+                                  OR (p.id_sel_visita = s.id_seleccion
+                                      AND p.marcador_visita < p.marcador_local)
+                           )::int AS perdidos,
+                           COUNT(p.id_partido) FILTER (
+                               WHERE p.marcador_local = p.marcador_visita
+                           )::int AS empatados
+                      FROM uniselecciones.seleccion AS s
+                      LEFT JOIN uniselecciones.partido AS p
+                        ON p.id_seleccion_calendario = s.id_seleccion
+                       AND p.estado = 'finalizado'
+                       AND p.marcador_local IS NOT NULL
+                       AND p.marcador_visita IS NOT NULL
+                     WHERE s.id_univ = %s
+                     GROUP BY s.id_seleccion, s.nombre
+                     ORDER BY s.rama, s.nombre
+                    """,
+                    (current_user.id_univ,),
+                )
+                match_results = cursor.fetchall()
+    except psycopg.Error:
+        logger.exception("No se pudieron cargar las selecciones para analítica.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudieron cargar las selecciones para las gráficas.",
+        ) from None
+
+    try:
+        return build_institution_analytics(selections, statistics, match_results)
+    except Exception:
+        logger.exception("No se pudo generar la analítica institucional.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudieron generar las gráficas institucionales.",
+        ) from None
 
 
 @router.post(

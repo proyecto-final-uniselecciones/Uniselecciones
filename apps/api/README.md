@@ -133,6 +133,15 @@ El calendario de Flutter obtiene sus partidos desde `GET /workspace`. El detalle
 consulta `GET /workspace/partidos/{id}`; la API limita el resultado y las
 estadísticas a las selecciones del usuario, y devuelve 404 para partidos ajenos.
 
+### Analítica institucional
+
+El panel de institución consulta `GET /institucion/analitica`. La API genera tres
+gráficas Matplotlib a partir de las estadísticas y los marcadores de partidos
+finalizados en PostgreSQL, filtrados por la universidad de la sesión. Las imágenes
+se generan en memoria y no se insertan datos de muestra. Al registrar jugadores,
+estadísticas o resultados, usa el botón de actualizar gráficas para consultar los
+valores nuevos. Si aún no hay datos finalizados, la gráfica muestra ese estado.
+
 ## Probar desde Flutter
 
 Inicia esta API primero en una terminal y, en otra, desde la raíz:

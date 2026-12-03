@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +20,8 @@ class RoleWorkspaceScreen extends StatefulWidget {
 
 class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
   late Future<Map<String, dynamic>> _workspace;
+  Future<Map<String, dynamic>>? _institutionAnalytics;
+  bool _showInstitutionAnalytics = false;
 
   @override
   void initState() {
@@ -29,6 +34,30 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
       _workspace = context.read<AuthController>().getAuthenticated(
         '/workspace',
       );
+      if (widget.role == 'institucion' && _showInstitutionAnalytics) {
+        _institutionAnalytics = context.read<AuthController>().getAuthenticated(
+          '/institucion/analitica',
+        );
+      }
+    });
+  }
+
+  void _reloadAnalytics() {
+    setState(() {
+      _institutionAnalytics = context.read<AuthController>().getAuthenticated(
+        '/institucion/analitica',
+      );
+    });
+  }
+
+  void _toggleInstitutionAnalytics() {
+    setState(() {
+      _showInstitutionAnalytics = !_showInstitutionAnalytics;
+      if (_showInstitutionAnalytics && _institutionAnalytics == null) {
+        _institutionAnalytics = context.read<AuthController>().getAuthenticated(
+          '/institucion/analitica',
+        );
+      }
     });
   }
 
@@ -167,6 +196,18 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
             icon: const Icon(Icons.manage_accounts_outlined),
             label: const Text('ADMINISTRAR EQUIPOS Y CUENTAS'),
           ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _toggleInstitutionAnalytics,
+            icon: Icon(
+              _showInstitutionAnalytics ? Icons.expand_less : Icons.query_stats,
+            ),
+            label: const Text('ANÁLISIS INSTITUCIONAL'),
+          ),
+          if (_showInstitutionAnalytics) ...[
+            const SizedBox(height: 18),
+            _institutionAnalyticsSection(accent),
+          ],
           const SizedBox(height: 26),
           _section('Mis selecciones', Icons.sports_basketball, accent),
           const SizedBox(height: 10),
@@ -348,6 +389,78 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
               ),
           ],
         ],
+      ],
+    );
+  }
+
+  Widget _institutionAnalyticsSection(Color accent) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Fuente: PostgreSQL · estadísticas y marcadores de partidos '
+                'finalizados.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: UniColors.inkSoft),
+              ),
+            ),
+            UniTag('POSTGRESQL', color: accent, icon: Icons.storage_outlined),
+            IconButton(
+              tooltip: 'Actualizar gráficas',
+              onPressed: _reloadAnalytics,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_institutionAnalytics == null)
+          const _EmptyPanel(message: 'No se pudieron preparar las gráficas.')
+        else
+          FutureBuilder<Map<String, dynamic>>(
+            future: _institutionAnalytics,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (snapshot.hasError) {
+                final message = snapshot.error is ApiRequestException
+                    ? (snapshot.error as ApiRequestException).message
+                    : 'No se pudo cargar la analítica de PostgreSQL.';
+                return _ErrorPanel(message: message, onRetry: _reloadAnalytics);
+              }
+
+              final payload = snapshot.data ?? const <String, dynamic>{};
+              final charts = _maps(payload['graficas']);
+              if (charts.isEmpty) {
+                return const _EmptyPanel(
+                  message: 'No hay gráficas disponibles para esta institución.',
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    payload['fuente'] as String? ?? 'Fuente: PostgreSQL.',
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: UniColors.inkSoft),
+                  ),
+                  const SizedBox(height: 12),
+                  DashboardGrid(
+                    minItemWidth: 520,
+                    children: charts
+                        .map((chart) => _AnalyticsChartCard(chart: chart))
+                        .toList(),
+                  ),
+                ],
+              );
+            },
+          ),
       ],
     );
   }
@@ -683,6 +796,55 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     'alero' => 'Alero',
     _ => 'Posición por asignar',
   };
+}
+
+class _AnalyticsChartCard extends StatelessWidget {
+  const _AnalyticsChartCard({required this.chart});
+
+  final Map<String, dynamic> chart;
+
+  @override
+  Widget build(BuildContext context) {
+    final encodedImage = chart['imagen_base64'] as String? ?? '';
+    final title = chart['titulo'] as String? ?? 'Gráfica';
+    final analysis = chart['analisis'] as String? ?? '';
+    Uint8List? imageBytes;
+    if (encodedImage.isNotEmpty) {
+      try {
+        imageBytes = base64Decode(encodedImage);
+      } on FormatException {
+        imageBytes = null;
+      }
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(analysis, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
+            if (imageBytes == null)
+              const _EmptyPanel(
+                message: 'La gráfica no tiene un formato válido.',
+              )
+            else
+              Semantics(
+                image: true,
+                label: title,
+                child: AspectRatio(
+                  aspectRatio: 1.82,
+                  child: Image.memory(imageBytes, fit: BoxFit.contain),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _MetricCard extends StatelessWidget {
