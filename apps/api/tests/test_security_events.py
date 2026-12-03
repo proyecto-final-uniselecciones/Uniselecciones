@@ -1,6 +1,7 @@
 """Pruebas del registro de eventos de seguridad."""
 
 import logging
+import os
 import stat
 
 import pytest
@@ -108,6 +109,9 @@ def test_rejects_unapproved_event_reason(security_log):
 
 def test_log_file_has_restricted_permissions(security_log):
     """El archivo de eventos debe tener permisos 640."""
+
+    if os.name == "nt":
+        pytest.skip("Windows no expone permisos POSIX 640 para archivos.")
 
     security_events.record_login_failure(
         "127.0.0.1",
