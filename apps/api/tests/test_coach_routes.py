@@ -15,6 +15,7 @@ class FakeDatabase:
             "id_partido": 900,
             "id_sel_local": 10,
             "id_sel_visita": 20,
+            "id_seleccion_calendario": 10,
         }
 
         self.players = [
@@ -56,20 +57,20 @@ class FakeCursor:
 
             coach_id = parameters[0]
 
-            # Si la consulta limita por las dos selecciones participantes,
-            # solamente devuelve jugadores de esas selecciones.
-            participating_selections = None
+            # La consulta actual limita a los jugadores de la selección
+            # asociada al calendario del partido.
+            participating_selection = None
 
-            if "s.id_seleccion IN (%s, %s)" in normalized_query:
-                participating_selections = set(parameters[1:3])
+            if "AND s.id_seleccion = %s" in normalized_query:
+                participating_selection = parameters[1]
 
             self.fetchall_result = [
                 {"id_jugador": player["id_jugador"]}
                 for player in self.database.players
                 if player["id_entrenador"] == coach_id
                 and (
-                    participating_selections is None
-                    or player["id_seleccion"] in participating_selections
+                    participating_selection is None
+                    or player["id_seleccion"] == participating_selection
                 )
             ]
 
