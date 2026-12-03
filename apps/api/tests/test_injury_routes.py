@@ -2,6 +2,9 @@
 
 from datetime import date
 
+import pytest
+from fastapi import HTTPException
+
 from uniselecciones_api.api.routes import coach, workspace
 from uniselecciones_api.schemas.auth import AuthenticatedUser
 
@@ -41,6 +44,9 @@ class FakeDatabase:
         }
 
         self.inserted_injury = False
+        self.allow_injury = True
+        self.allow_recovery = True
+        self.recovered_injury = False
 
 
 class FakeCursor:
@@ -62,10 +68,19 @@ class FakeCursor:
         self.database.queries.append((normalized, parameters))
 
         if "INSERT INTO uniselecciones.lesion" in normalized:
-            self.database.inserted_injury = True
-            self.fetchone_result = self.database.injury
+            if self.database.allow_injury:
+                self.database.inserted_injury = True
+                self.fetchone_result = self.database.injury
             return
-
+        if "UPDATE uniselecciones.lesion AS l" in normalized:
+            if self.database.allow_recovery:
+                self.database.recovered_injury = True
+                self.fetchone_result = {
+                    "id_lesion": 1,
+                    "id_jugador": 100,
+                    "estado": "recuperada",
+                }
+            return
         if self.database.mode == "workspace":
             for marker, response in self.database.responses.items():
                 if marker in normalized:
@@ -178,3 +193,53 @@ def test_workspace_returns_decrypted_injury_type(monkeypatch):
     assert "uniselecciones.fn_descifrar(l.observacion_cif)" in query
     assert "WHERE l.id_jugador = ANY(%s::bigint[])" in query
     assert parameters == ([100],)
+
+
+def test_create_injury_returns_404_when_player_not_authorized(monkeypatch):
+    """Rechaza el registro cuando el jugador no está autorizado."""
+
+    database = FakeDatabase(mode="insert")
+    database.allow_injury = False
+
+    monkeypatch.setattr(
+        coach,
+        "connect_db",
+        lambda: FakeConnection(database),
+    )
+
+    request = coach.InjuryCreateRequest(
+        id_jugador=200,
+        tipo="Esguince",
+        fecha=date(2026, 11, 28),
+        dias_baja=14,
+        observacion="Observación de prueba",
+    )
+
+    with pytest.raises(HTTPException) as error:
+        coach.create_injury(request, make_coach())
+
+    assert error.value.status_code == 404
+    assert not database.inserted_injury
+
+
+def test_recover_injury_returns_404_when_not_authorized(monkeypatch):
+    """Rechaza la recuperación de una lesión fuera de la selección."""
+
+    database = FakeDatabase(mode="recovery")
+    database.allow_recovery = False
+
+    monkeypatch.setattr(
+        coach,
+        "connect_db",
+        lambda: FakeConnection(database),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        coach.recover_injury(999, make_coach())
+
+    assert error.value.status_code == 404
+    assert not database.recovered_injury
+
+    query, parameters = database.queries[-1]
+    assert "s.id_entrenador = %s" in query
+    assert parameters == (999, 42)
