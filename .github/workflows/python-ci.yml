@@ -38,3 +38,9 @@ jobs:
 
       - name: Run tests with coverage
         run: pytest --cov=uniselecciones_api --cov-report=term-missing --cov-fail-under=60
+        env:
+          APP_REGION_NODO: AGS
+          API_DB_PASSWORD: ci-only-test-password
+          JWT_SECRET: ci-only-jwt-secret-0123456789-abcdef
+          APP_CRIPTO_KEY: ci-only-placeholder-crypto-key-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          APP_MATRICULA_KEY: ci-only-placeholder-matricula-key-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
