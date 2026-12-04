@@ -9,11 +9,19 @@ import 'package:provider/provider.dart';
 import '../../../app/auth_controller.dart';
 import '../../../app/theme.dart';
 import 'dashboard_components.dart';
+import 'checkin_qr.dart';
 
 class RoleWorkspaceScreen extends StatefulWidget {
-  const RoleWorkspaceScreen({required this.role, super.key});
+  const RoleWorkspaceScreen({
+    required this.role,
+    this.checkInQrCameraBuilder,
+    super.key,
+  });
 
   final String role;
+
+  @visibleForTesting
+  final CheckInQrCameraBuilder? checkInQrCameraBuilder;
 
   @override
   State<RoleWorkspaceScreen> createState() => _RoleWorkspaceScreenState();
@@ -362,10 +370,23 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
             const SizedBox(height: 10),
             if (trainings.isEmpty)
               const _EmptyPanel(message: 'No hay entrenamientos programados.')
-            else
+            else ...[
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('scan-check-in-qr'),
+                  onPressed: playerId == null
+                      ? null
+                      : () => _scanCheckInQr(trainings, playerId),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Escanear QR de asistencia'),
+                ),
+              ),
+              const SizedBox(height: 10),
               ...trainings.map(
                 (training) => _playerTrainingCard(training, accent, playerId),
               ),
+            ],
             const SizedBox(height: 26),
             _section('Mis rutinas', Icons.fitness_center, accent),
             const SizedBox(height: 10),
@@ -667,6 +688,35 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
         'No se pudo conectar con la API. Comprueba tu conexión e inténtalo de nuevo.',
       );
     }
+  }
+
+  Future<void> _scanCheckInQr(
+    List<Map<String, dynamic>> trainings,
+    int playerId,
+  ) async {
+    final trainingId = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(
+        builder: (_) =>
+            CheckInQrScannerPage(cameraBuilder: widget.checkInQrCameraBuilder),
+      ),
+    );
+    if (!mounted || trainingId == null) return;
+
+    final belongsToPlayerTrainings = trainings.any(
+      (training) => _identifier(training['id_entrenamiento']) == trainingId,
+    );
+    if (!belongsToPlayerTrainings) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'El QR no corresponde a un entrenamiento de tu selección.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    await _registerCheckIn(trainingId, playerId);
   }
 
   void _showCheckInError(int trainingId, String message) {

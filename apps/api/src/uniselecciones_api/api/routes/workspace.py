@@ -109,7 +109,9 @@ def get_workspace(
                       JOIN uniselecciones.sede AS sd
                         ON sd.id_sede = e.id_sede
                      WHERE e.id_seleccion = ANY(%s::bigint[])
-                       AND e.fecha_hora >= CURRENT_TIMESTAMP
+                       AND e.fecha_hora >= timezone(
+                           'America/Mexico_City', CURRENT_TIMESTAMP
+                       )
                      ORDER BY e.fecha_hora
                      LIMIT 30
                     """,
