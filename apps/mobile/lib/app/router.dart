@@ -8,7 +8,8 @@ import '../features/home/presentation/coach_management_screen.dart';
 import '../features/matches/presentation/match_calendar_screen.dart';
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/login',
+  // Home decide si muestra el panel restaurado o redirige a acceso.
+  initialLocation: '/home',
   routes: [
     GoRoute(
       path: '/login',

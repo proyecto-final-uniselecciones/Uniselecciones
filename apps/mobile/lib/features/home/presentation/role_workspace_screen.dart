@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/auth_controller.dart';
+import '../../../app/offline_notice.dart';
 import '../../../app/theme.dart';
 import 'dashboard_components.dart';
 import 'checkin_qr.dart';
@@ -34,11 +35,41 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
   final Set<int> _checkInsInProgress = {};
   final Set<int> _registeredCheckIns = {};
   final Map<int, String> _checkInErrors = {};
+  AuthController? _listenedAuth;
+  int _lastOfflineRevision = 0;
 
   @override
   void initState() {
     super.initState();
     _workspace = context.read<AuthController>().getAuthenticated('/workspace');
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.read<AuthController>();
+    if (identical(auth, _listenedAuth)) return;
+    _listenedAuth?.removeListener(_handleOfflineChange);
+    _listenedAuth = auth;
+    _lastOfflineRevision = auth.offlineRevision;
+    auth.addListener(_handleOfflineChange);
+  }
+
+  void _handleOfflineChange() {
+    final auth = _listenedAuth;
+    if (!mounted ||
+        auth == null ||
+        auth.offlineRevision == _lastOfflineRevision) {
+      return;
+    }
+    _lastOfflineRevision = auth.offlineRevision;
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _listenedAuth?.removeListener(_handleOfflineChange);
+    super.dispose();
   }
 
   void _reload() {
@@ -146,6 +177,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     bool isInstitution,
     bool isCoach,
   ) {
+    final isOfflineCache = data['_offline_cached'] == true;
     final selections = _maps(data['selecciones']);
     final players = _maps(data['jugadores']);
     final trainings = _maps(data['entrenamientos']);
@@ -153,6 +185,11 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     final injuries = _maps(data['lesiones']);
     final routines = _maps(data['rutinas']);
     final statistics = _maps(data['estadisticas']);
+    final localCheckIns = {
+      for (final item in _maps(data['checkins_locales']))
+        if (_identifier(item['id_entrenamiento']) != null)
+          _identifier(item['id_entrenamiento'])!: item,
+    };
     final activePlayers = players.where((p) => p['estado'] == 'activo').length;
     final playerId = players.isEmpty
         ? null
@@ -163,6 +200,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (isOfflineCache) const OfflineNotice(),
         Row(
           children: [
             Expanded(
@@ -304,9 +342,21 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
             )
           else
             ...players.map(
-              (player) =>
-                  _playerCard(player, injuries, accent, showPrivate: true),
+              (player) => _playerCard(
+                player,
+                injuries,
+                accent,
+                showPrivate: !isOfflineCache,
+              ),
             ),
+          if (isOfflineCache && data['_offline_medical_omitted'] == true) ...[
+            const SizedBox(height: 8),
+            const _EmptyPanel(
+              message:
+                  'La información médica y las lesiones requieren conexión; '
+                  'no se almacena en el dispositivo.',
+            ),
+          ],
           const SizedBox(height: 26),
           _section('Próximo entrenamiento', Icons.event_available, accent),
           const SizedBox(height: 10),
@@ -384,7 +434,12 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
               ),
               const SizedBox(height: 10),
               ...trainings.map(
-                (training) => _playerTrainingCard(training, accent, playerId),
+                (training) => _playerTrainingCard(
+                  training,
+                  accent,
+                  playerId,
+                  localCheckIns[_identifier(training['id_entrenamiento'])],
+                ),
               ),
             ],
             const SizedBox(height: 26),
@@ -413,7 +468,13 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
               accent,
             ),
             const SizedBox(height: 10),
-            if (injuries.isEmpty)
+            if (isOfflineCache && data['_offline_medical_omitted'] == true)
+              const _EmptyPanel(
+                message:
+                    'La información médica requiere conexión y no se '
+                    'almacena en el dispositivo.',
+              )
+            else if (injuries.isEmpty)
               const _EmptyPanel(message: 'No hay lesiones activas registradas.')
             else
               ...injuries.map(
@@ -564,13 +625,22 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     Map<String, dynamic> training,
     Color accent,
     int? playerId,
+    Map<String, dynamic>? localCheckIn,
   ) {
     final trainingId = _identifier(training['id_entrenamiento']);
     final isInProgress =
         trainingId != null && _checkInsInProgress.contains(trainingId);
+    final localStatus = localCheckIn?['estado_local'] as String?;
+    final isPendingSync = localStatus == 'pending';
     final isRegistered =
-        trainingId != null && _registeredCheckIns.contains(trainingId);
-    final error = trainingId == null ? null : _checkInErrors[trainingId];
+        trainingId != null &&
+        (_registeredCheckIns.contains(trainingId) ||
+            isPendingSync ||
+            localStatus == 'synced');
+    final persistedError = localCheckIn?['error_sincronizacion'] as String?;
+    final error = trainingId == null
+        ? null
+        : _checkInErrors[trainingId] ?? persistedError;
     final duration = training['duracion_min'];
     final selection = training['seleccion'] as String? ?? 'Selección';
 
@@ -605,6 +675,17 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
                     ?.copyWith(color: UniColors.redDark),
               ),
             ],
+            if (isPendingSync) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Pendiente de sincronizar',
+                key: ValueKey('check-in-pending-$trainingId'),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: UniColors.gold,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,
@@ -631,6 +712,8 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
                 label: Text(
                   isInProgress
                       ? 'Registrando...'
+                      : isPendingSync
+                      ? 'Pendiente de sincronizar'
                       : isRegistered
                       ? 'Asistencia registrada'
                       : 'Registrar asistencia',
@@ -673,7 +756,13 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
         _registeredCheckIns.add(trainingId);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Asistencia registrada correctamente.')),
+        SnackBar(
+          content: Text(
+            response['offline_pending'] == true
+                ? 'Asistencia guardada en este dispositivo; pendiente de sincronizar.'
+                : 'Asistencia registrada correctamente.',
+          ),
+        ),
       );
     } on ApiRequestException catch (error) {
       _showCheckInError(trainingId, error.message);

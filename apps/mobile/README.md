@@ -120,6 +120,45 @@ Cuando Android niega permanentemente el permiso, el escáner debe mostrar el
 motivo y permitir volver al check-in manual. La app solo pide cámara para leer
 el QR; no solicita geolocalización.
 
+## Persistencia local y uso sin conexión (issue #47)
+
+La app crea una base SQLite versionada (`user_version = 1`) dentro del directorio
+privado de soporte de cada dispositivo. La caché se separa por ID de usuario e
+incluye el panel deportivo y el detalle de partidos consultados. Solo conserva
+campos necesarios para selecciones, jugadores, entrenamientos, calendarios,
+rutinas y estadísticas. **No guarda lesiones, observaciones médicas, correo,
+matrícula, teléfono, contacto de emergencia, tipo de sangre ni alergias.** Al
+ver una copia offline, la interfaz advierte que los datos médicos requieren
+conexión.
+
+El JWT y el perfil mínimo de sesión se guardan en el almacén seguro de Android o
+Windows; la contraseña no se guarda. Al abrir la app, una sesión vigente permite
+mostrar la última copia del panel y del calendario aun si no hay red. La caché
+no permite autenticar a otra cuenta ni se mezcla entre usuarios.
+
+La única escritura que se encola offline es el check-in del jugador. Tiene una
+clave única por usuario y entrenamiento y conserva su estado (`pending`,
+`synced` o `blocked`) tras reiniciar la app. Se intenta sincronizar al recuperar
+conectividad, al reanudar la app y al restaurar una sesión. La API sigue siendo
+la autoridad: si el entrenamiento ya quedó fuera de la ventana de check-in
+(respuesta HTTP 409), o no corresponde al jugador (404), la fila pasa a
+`blocked` y muestra el motivo; no se declara asistencia confirmada. Errores de
+red o del servidor conservan la operación como pendiente para un nuevo intento.
+El resto de altas y cambios sigue requiriendo conexión.
+
+Validación automatizada desde esta carpeta:
+
+    flutter analyze
+    flutter test
+
+Prueba manual: inicia sesión con conexión y abre el panel para descargar la
+caché; cierra y vuelve a abrir la app sin conexión, y revisa el panel y el
+calendario. Para probar la cola, registra un check-in durante la ventana válida
+sin red, comprueba que diga **Pendiente de sincronizar**, recupera la conexión y
+reanuda la app. Debe cambiar a registrado si la API lo acepta; si el servidor
+rechaza el horario o la pertenencia del entrenamiento, debe conservar el motivo
+del conflicto y no marcar asistencia confirmada.
+
 ## Organización del código
 
 - lib/app/: tema, router y estado compartido.
