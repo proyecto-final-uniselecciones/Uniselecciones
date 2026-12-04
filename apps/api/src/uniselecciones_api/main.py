@@ -9,6 +9,7 @@ from uniselecciones_api.api.routes.coach import router as coach_router
 from uniselecciones_api.api.routes.health import router as health_router
 from uniselecciones_api.api.routes.institution import router as institution_router
 from uniselecciones_api.api.routes.player import router as player_router
+from uniselecciones_api.api.routes.regional import router as regional_router
 from uniselecciones_api.api.routes.universities import router as universities_router
 from uniselecciones_api.api.routes.workspace import router as workspace_router
 from uniselecciones_api.core.middleware import add_error_handling_middleware
@@ -42,3 +43,4 @@ app.include_router(institution_router)
 app.include_router(workspace_router)
 app.include_router(coach_router)
 app.include_router(player_router)
+app.include_router(regional_router)
