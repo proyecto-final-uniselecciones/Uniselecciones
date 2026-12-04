@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/auth_controller.dart';
+import '../../../app/offline_notice.dart';
 import '../../../app/theme.dart';
 
 class MatchCalendarScreen extends StatefulWidget {
@@ -103,6 +104,8 @@ class _MatchCalendarScreenState extends State<MatchCalendarScreen> {
                   40,
                 ),
                 children: [
+                  if (snapshot.data?['_offline_cached'] == true)
+                    const OfflineNotice(),
                   Text(
                     'Consulta fechas, sedes y resultados de tus partidos.',
                     style: Theme.of(context).textTheme.bodyLarge
@@ -242,6 +245,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                   40,
                 ),
                 children: [
+                  if (match['_offline_cached'] == true) const OfflineNotice(),
                   _ScoreCard(match: match),
                   const SizedBox(height: 26),
                   const _SectionHeading(
