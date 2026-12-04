@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -22,6 +23,9 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
   late Future<Map<String, dynamic>> _workspace;
   Future<Map<String, dynamic>>? _institutionAnalytics;
   bool _showInstitutionAnalytics = false;
+  final Set<int> _checkInsInProgress = {};
+  final Set<int> _registeredCheckIns = {};
+  final Map<int, String> _checkInErrors = {};
 
   @override
   void initState() {
@@ -142,6 +146,9 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
     final routines = _maps(data['rutinas']);
     final statistics = _maps(data['estadisticas']);
     final activePlayers = players.where((p) => p['estado'] == 'activo').length;
+    final playerId = players.isEmpty
+        ? null
+        : _identifier(players.first['id_jugador']);
     final nextTraining = trainings.isEmpty ? null : trainings.first;
     final nextMatch = _nextMatch(matches);
 
@@ -351,12 +358,14 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
             const SizedBox(height: 4),
             _calendarButton(context, accent),
             const SizedBox(height: 26),
-            _section('Próximo entrenamiento', Icons.event_available, accent),
+            _section('Entrenamientos próximos', Icons.event_available, accent),
             const SizedBox(height: 10),
-            if (nextTraining == null)
+            if (trainings.isEmpty)
               const _EmptyPanel(message: 'No hay entrenamientos programados.')
             else
-              _trainingCard(nextTraining, accent),
+              ...trainings.map(
+                (training) => _playerTrainingCard(training, accent, playerId),
+              ),
             const SizedBox(height: 26),
             _section('Mis rutinas', Icons.fitness_center, accent),
             const SizedBox(height: 10),
@@ -529,6 +538,144 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
         '${training['sede'] ?? 'Sede por confirmar'}',
     trailing: training['seleccion'] as String? ?? '',
   );
+
+  Widget _playerTrainingCard(
+    Map<String, dynamic> training,
+    Color accent,
+    int? playerId,
+  ) {
+    final trainingId = _identifier(training['id_entrenamiento']);
+    final isInProgress =
+        trainingId != null && _checkInsInProgress.contains(trainingId);
+    final isRegistered =
+        trainingId != null && _registeredCheckIns.contains(trainingId);
+    final error = trainingId == null ? null : _checkInErrors[trainingId];
+    final duration = training['duracion_min'];
+    final selection = training['seleccion'] as String? ?? 'Selección';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: UniPanelCard(
+        title: training['tipo'] as String? ?? 'Entrenamiento',
+        icon: Icons.event_available,
+        accent: accent,
+        trailing: UniTag(selection, color: accent),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${_formatDate(training['fecha_hora'])} · '
+              '${duration ?? 'Duración por confirmar'}'
+              '${duration == null ? '' : ' min'}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Sede: ${training['sede'] ?? 'Por confirmar'}',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: UniColors.inkSoft),
+            ),
+            if (error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                error,
+                key: ValueKey('check-in-error-$trainingId'),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: UniColors.redDark),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                key: ValueKey('check-in-$trainingId'),
+                onPressed:
+                    trainingId == null ||
+                        playerId == null ||
+                        isInProgress ||
+                        isRegistered
+                    ? null
+                    : () => _registerCheckIn(trainingId, playerId),
+                icon: isInProgress
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        isRegistered
+                            ? Icons.verified_outlined
+                            : Icons.how_to_reg_outlined,
+                      ),
+                label: Text(
+                  isInProgress
+                      ? 'Registrando...'
+                      : isRegistered
+                      ? 'Asistencia registrada'
+                      : 'Registrar asistencia',
+                ),
+                style: FilledButton.styleFrom(backgroundColor: accent),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _registerCheckIn(int trainingId, int playerId) async {
+    if (_checkInsInProgress.contains(trainingId) ||
+        _registeredCheckIns.contains(trainingId)) {
+      return;
+    }
+
+    final auth = context.read<AuthController>();
+    setState(() {
+      _checkInsInProgress.add(trainingId);
+      _checkInErrors.remove(trainingId);
+    });
+
+    try {
+      final response = await auth.postAuthenticated(
+        '/jugador/entrenamientos/$trainingId/checkin',
+        const {},
+      );
+      if (_identifier(response['id_entrenamiento']) != trainingId ||
+          _identifier(response['id_jugador']) != playerId) {
+        throw const ApiRequestException(
+          'La API no confirmó el entrenamiento y jugador seleccionados.',
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _checkInsInProgress.remove(trainingId);
+        _registeredCheckIns.add(trainingId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Asistencia registrada correctamente.')),
+      );
+    } on ApiRequestException catch (error) {
+      _showCheckInError(trainingId, error.message);
+    } on TimeoutException {
+      _showCheckInError(
+        trainingId,
+        'La solicitud tardó demasiado. Comprueba tu conexión e inténtalo de nuevo.',
+      );
+    } on Exception {
+      _showCheckInError(
+        trainingId,
+        'No se pudo conectar con la API. Comprueba tu conexión e inténtalo de nuevo.',
+      );
+    }
+  }
+
+  void _showCheckInError(int trainingId, String message) {
+    if (!mounted) return;
+    setState(() {
+      _checkInsInProgress.remove(trainingId);
+      _checkInErrors[trainingId] = message;
+    });
+  }
 
   List<Map<String, dynamic>> _orderedInstitutionSelections(
     List<Map<String, dynamic>> selections,
@@ -789,6 +936,12 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
 
   List<Map<String, dynamic>> _maps(Object? value) =>
       (value as List? ?? const []).whereType<Map<String, dynamic>>().toList();
+
+  int? _identifier(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
+  }
 
   String _labelPosition(Object? value) => switch (value) {
     'ala_pivot' => 'Ala-pívot',

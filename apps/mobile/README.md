@@ -39,6 +39,28 @@ Para ejecutar la aplicación nativa de Windows:
 Para Android, conecta un teléfono con depuración USB y ejecuta flutter devices;
 después pasa a flutter run -d <id-del-dispositivo>.
 
+## Validar el check-in del jugador
+
+Desde esta carpeta, ejecuta las pruebas del flujo con:
+
+    flutter test
+
+Para verificarlo manualmente, inicia PostgreSQL y FastAPI, inicia sesión con
+una cuenta de jugador y elige **Registrar asistencia** en la tarjeta del
+entrenamiento correspondiente. El servidor acepta el check-in desde 30 minutos
+antes de iniciar la sesión hasta que termina. Al guardar, la tarjeta muestra
+**Asistencia registrada**; si hay un error de API o conexión, muestra el
+mensaje y permite reintentar.
+
+Para comprobar qué jugador y entrenamiento quedaron asociados, consulta el
+registro en PostgreSQL. Reemplaza los valores de ejemplo por los IDs de la
+sesión y del jugador:
+
+    SELECT id_entrenamiento, id_jugador, estado, hora_registro
+    FROM uniselecciones.checkin
+    WHERE id_entrenamiento = 123
+      AND id_jugador = 77;
+
 ## Organización del código
 
 - lib/app/: tema, router y estado compartido.
