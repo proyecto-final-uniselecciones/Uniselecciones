@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:uniselecciones/features/home/presentation/checkin_qr.dart';
 
@@ -32,6 +33,23 @@ void main() {
       expect(() => TrainingCheckInQr.payloadFor(0), throwsArgumentError);
     });
   });
+
+  test(
+    'explica el rechazo del permiso de cámara y conserva la alternativa',
+    () {
+      final message = checkInScannerErrorMessage(
+        const MobileScannerException(
+          errorCode: MobileScannerErrorCode.permissionDenied,
+        ),
+      );
+
+      expect(message, contains('No se concedió permiso para usar la cámara.'));
+      expect(
+        message,
+        contains('registrar la asistencia desde el entrenamiento'),
+      );
+    },
+  );
 
   testWidgets('muestra el QR del entrenamiento seleccionado', (tester) async {
     await tester.pumpWidget(
