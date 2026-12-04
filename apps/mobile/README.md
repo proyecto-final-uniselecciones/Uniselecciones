@@ -61,6 +61,27 @@ sesión y del jugador:
     WHERE id_entrenamiento = 123
       AND id_jugador = 77;
 
+## Asistencia mediante QR (issue #46)
+
+La entrenadora puede mostrar un QR desde cada entrenamiento próximo en
+**Administración deportiva**. El jugador abre **Escanear QR de asistencia** y
+acepta el permiso de cámara; la lectura identifica el entrenamiento y reutiliza
+el endpoint autenticado de check-in. El API valida que el entrenamiento
+corresponda a la selección del jugador, que esté dentro de la ventana permitida
+y que no exista ya un registro duplicado.
+
+El permiso solo se solicita al abrir el escáner. Si se rechaza, el dispositivo
+no tiene cámara o el lector no puede iniciarse, la pantalla explica el problema
+y permite volver al botón **Registrar asistencia** del entrenamiento. El QR no
+contiene datos personales ni información del jugador. Esta función no usa
+geolocalización.
+
+Las pruebas automatizadas se ejecutan con `flutter test`. La verificación en un
+teléfono Android requiere iniciar sesión en la misma selección con cuentas de
+entrenadora y jugador, mostrar el QR de una sesión próxima y escanearlo; después
+se puede confirmar el registro con la consulta SQL anterior. También se debe
+probar rechazar el permiso de cámara y registrar asistencia manualmente.
+
 ## Organización del código
 
 - lib/app/: tema, router y estado compartido.

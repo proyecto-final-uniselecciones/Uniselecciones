@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:uniselecciones/app/auth_controller.dart';
 import 'package:uniselecciones/app/theme.dart';
+import 'package:uniselecciones/features/home/presentation/checkin_qr.dart';
 import 'package:uniselecciones/features/home/presentation/role_workspace_screen.dart';
 
 void main() {
@@ -170,6 +171,142 @@ void main() {
       await tester.pumpAndSettle();
       expect(checkInAttempts, 2);
     });
+
+    testWidgets('un QR válido registra el entrenamiento al que pertenece', (
+      tester,
+    ) async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/auth/login') return _loginResponse();
+        if (request.url.path == '/workspace') return _workspaceResponse();
+        if (request.url.path == '/jugador/entrenamientos/124/checkin') {
+          return _jsonResponse({
+            'id_entrenamiento': 124,
+            'id_jugador': 77,
+            'estado': 'presente',
+          }, statusCode: 201);
+        }
+        return http.Response('{}', 404);
+      });
+      final auth = await _authenticatedPlayer(client);
+      addTearDown(auth.dispose);
+
+      await tester.pumpWidget(
+        _playerApp(
+          auth,
+          checkInQrCameraBuilder: (context, onCodeDetected, fallbackBuilder) =>
+              Center(
+                child: FilledButton(
+                  key: const ValueKey('simulate-qr-scan'),
+                  onPressed: () =>
+                      onCodeDetected(TrainingCheckInQr.payloadFor(124)),
+                  child: const Text('Simular lectura'),
+                ),
+              ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('scan-check-in-qr')),
+      );
+      await tester.tap(find.byKey(const ValueKey('scan-check-in-qr')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('simulate-qr-scan')));
+      await tester.pumpAndSettle();
+
+      expect(
+        requests.where(
+          (request) =>
+              request.url.path == '/jugador/entrenamientos/124/checkin',
+        ),
+        hasLength(1),
+      );
+      expect(find.text('Asistencia registrada'), findsOneWidget);
+    });
+
+    testWidgets('rechaza por UI un QR de un entrenamiento ajeno', (
+      tester,
+    ) async {
+      var checkInAttempts = 0;
+      final client = MockClient((request) async {
+        if (request.url.path == '/auth/login') return _loginResponse();
+        if (request.url.path == '/workspace') return _workspaceResponse();
+        if (request.url.path.contains('/checkin')) checkInAttempts++;
+        return http.Response('{}', 404);
+      });
+      final auth = await _authenticatedPlayer(client);
+      addTearDown(auth.dispose);
+
+      await tester.pumpWidget(
+        _playerApp(
+          auth,
+          checkInQrCameraBuilder: (context, onCodeDetected, fallbackBuilder) =>
+              Center(
+                child: FilledButton(
+                  key: const ValueKey('simulate-qr-scan'),
+                  onPressed: () =>
+                      onCodeDetected(TrainingCheckInQr.payloadFor(999)),
+                  child: const Text('Simular lectura'),
+                ),
+              ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('scan-check-in-qr')),
+      );
+      await tester.tap(find.byKey(const ValueKey('scan-check-in-qr')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('simulate-qr-scan')));
+      await tester.pumpAndSettle();
+
+      expect(checkInAttempts, 0);
+      expect(
+        find.text('El QR no corresponde a un entrenamiento de tu selección.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('permite volver al registro manual si no hay cámara', (
+      tester,
+    ) async {
+      final client = MockClient((request) async {
+        if (request.url.path == '/auth/login') return _loginResponse();
+        if (request.url.path == '/workspace') return _workspaceResponse();
+        return http.Response('{}', 404);
+      });
+      final auth = await _authenticatedPlayer(client);
+      addTearDown(auth.dispose);
+
+      await tester.pumpWidget(
+        _playerApp(
+          auth,
+          checkInQrCameraBuilder: (context, onCodeDetected, fallbackBuilder) =>
+              fallbackBuilder('No se encontró cámara.'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('scan-check-in-qr')),
+      );
+      await tester.tap(find.byKey(const ValueKey('scan-check-in-qr')));
+      await tester.pumpAndSettle();
+      expect(find.text('No se encontró cámara.'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CheckInScannerFallbackPanel),
+          matching: find.text('Volver al registro manual'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('check-in-123')), findsOneWidget);
+      expect(find.byKey(const ValueKey('check-in-124')), findsOneWidget);
+    });
   });
 }
 
@@ -183,11 +320,17 @@ Future<AuthController> _authenticatedPlayer(MockClient client) async {
   return auth;
 }
 
-Widget _playerApp(AuthController auth) => ChangeNotifierProvider.value(
+Widget _playerApp(
+  AuthController auth, {
+  CheckInQrCameraBuilder? checkInQrCameraBuilder,
+}) => ChangeNotifierProvider.value(
   value: auth,
   child: MaterialApp(
     theme: AppTheme.light,
-    home: const RoleWorkspaceScreen(role: 'jugador'),
+    home: RoleWorkspaceScreen(
+      role: 'jugador',
+      checkInQrCameraBuilder: checkInQrCameraBuilder,
+    ),
   ),
 );
 

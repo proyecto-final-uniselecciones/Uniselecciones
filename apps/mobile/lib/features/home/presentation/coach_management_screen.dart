@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../app/auth_controller.dart';
 import '../../../app/theme.dart';
+import 'checkin_qr.dart';
 
 class CoachManagementScreen extends StatefulWidget {
   const CoachManagementScreen({super.key});
@@ -241,13 +242,33 @@ class _CoachManagementScreenState extends State<CoachManagementScreen> {
                   message: 'Aún no has programado sesiones.',
                 )
               else
-                ...trainings.map(
-                  (item) => _rowCard(
-                    Icons.fitness_center,
-                    item['tipo'] as String? ?? 'Entrenamiento',
-                    '${_date(item['fecha_hora'])} · ${item['duracion_min']} min · ${item['sede'] ?? 'Sede pendiente'}',
-                  ),
-                ),
+                ...trainings.map((item) {
+                  final trainingId = _identifier(item['id_entrenamiento']);
+                  final title = item['tipo'] as String? ?? 'Entrenamiento';
+                  final details =
+                      '${_date(item['fecha_hora'])} · '
+                      '${item['duracion_min']} min · '
+                      '${item['sede'] ?? 'Sede pendiente'}';
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.fitness_center,
+                        color: UniRoleAccent.entrenador,
+                      ),
+                      title: Text(title),
+                      subtitle: Text(details),
+                      trailing: IconButton(
+                        key: ValueKey('show-check-in-qr-$trainingId'),
+                        tooltip: 'Mostrar QR de asistencia',
+                        onPressed: trainingId == null
+                            ? null
+                            : () => _showTrainingQr(trainingId, title, details),
+                        icon: const Icon(Icons.qr_code_2),
+                      ),
+                    ),
+                  );
+                }),
               const SizedBox(height: 26),
               _section('Lesiones activas', Icons.health_and_safety_outlined),
               const SizedBox(height: 10),
@@ -326,6 +347,22 @@ class _CoachManagementScreenState extends State<CoachManagementScreen> {
       subtitle: Text(subtitle),
     ),
   );
+
+  Future<void> _showTrainingQr(int trainingId, String title, String details) =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => TrainingCheckInQrDialog(
+          trainingId: trainingId,
+          trainingTitle: title,
+          trainingDetails: details,
+        ),
+      );
+
+  int? _identifier(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
+  }
 
   String _date(Object? value) {
     final date = value is String ? DateTime.tryParse(value) : null;
@@ -466,6 +503,10 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
+          // El estilo global usa ancho infinito para extender botones de
+          // página completa. En las acciones de AlertDialog ese ancho rompe
+          // el cálculo intrínseco y deja solo la barrera oscura en Windows.
+          style: FilledButton.styleFrom(minimumSize: const Size(150, 54)),
           onPressed: _submit,
           child: Text(
             widget.kind == 'result'
@@ -737,6 +778,10 @@ class _CoachActionDialogState extends State<_CoachActionDialog> {
       ),
       const SizedBox(width: 8),
       OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(120, 50),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+        ),
         onPressed: () async {
           final time = await showTimePicker(
             context: context,
