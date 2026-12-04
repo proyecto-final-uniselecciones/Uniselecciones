@@ -140,6 +140,60 @@ services:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
 
+  api:
+    profiles: [local, ags]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      pg_ags:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      APP_REGION_NODO: AGS
+      APP_ENFORCE_CP: ${APP_ENFORCE_CP:-false}
+      APP_CRIPTO_KEY: ${APP_CRIPTO_KEY:?Define APP_CRIPTO_KEY en .env}
+      APP_MATRICULA_KEY: ${APP_MATRICULA_KEY:?Define APP_MATRICULA_KEY en .env}
+      API_DB_HOST: pg_ags
+      API_DB_USER: ${API_DB_USER:?Define API_DB_USER en .env}
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?Define API_DB_PASSWORD en .env}
+      API_DB_SSLMODE: verify-ca
+      API_DB_SSLROOTCERT: /run/postgres-tls/ca.crt
+      ACCESS_TOKEN_MINUTES: ${ACCESS_TOKEN_MINUTES:-60}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env}
+      MAIL_SMTP_HOST: mailpit
+      MAIL_SMTP_PORT: 1025
+      MAIL_SMTP_USERNAME: ${MAIL_SMTP_USERNAME:-}
+      MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+      MAIL_SMTP_SSL: ${MAIL_SMTP_SSL:-false}
+      MAIL_SMTP_TIMEOUT_SECONDS: ${MAIL_SMTP_TIMEOUT_SECONDS:-10}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@uniselecciones.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-UniSelecciones}
+      PG_AGS_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+    volumes:
+      - type: bind
+        source: ./certs/postgres/ags/ca.crt
+        target: /run/postgres-tls/ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
 volumes:
   pg_ags_data:
   pg_ags_certs:

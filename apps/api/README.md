@@ -58,6 +58,39 @@ python -m uvicorn uniselecciones_api.main:app --reload
 `GET /health` devuelve `database: "connected"` si PostgreSQL responde y HTTP
 503 con `database: "disconnected"` cuando no puede consultar la base.
 
+### Ejecutar la API con Docker Compose
+
+La composición local incluye el servicio `api`, conectado al PostgreSQL AGS y
+a Mailpit por la red interna de Docker. Antes del primer arranque, configura el
+`.env`, genera los certificados TLS de AGS y aplica el esquema, roles y
+migraciones siguiendo [`../../db/README.md`](../../db/README.md). Después,
+crea el usuario de la API desde el entorno Python local:
+
+```powershell
+Set-Location apps/api
+. .\.venv\Scripts\Activate.ps1
+python scripts/configure_db_login.py
+Set-Location ../..
+```
+
+Inicia la API y sus dependencias desde la raíz:
+
+```powershell
+docker compose --profile local up -d --build api
+docker compose ps api
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+La comprobación debe devolver `status: ok` y `database: connected`. El
+contenedor usa el certificado CA local montado en modo de solo lectura y
+`verify-ca`: el certificado de AGS se emite para `localhost`, mientras que
+Docker resuelve la base por el nombre interno `pg_ags`. La API ejecutada desde
+el host conserva la configuración TLS de `.env`.
+
+Para detener solo la API, ejecuta `docker compose stop api`. El puerto publicado
+se puede cambiar con `API_PORT` en `.env` y queda limitado a la computadora
+local.
+
 ## Inicio de sesión
 
 La ruta `POST /auth/login` recibe JSON y devuelve el perfil público y un token
