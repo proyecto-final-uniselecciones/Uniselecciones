@@ -49,7 +49,6 @@ def build_institution_analytics(
         int(result["id_seleccion"]): {
             "ganados": int(result["ganados"]),
             "perdidos": int(result["perdidos"]),
-            "empatados": int(result["empatados"]),
         }
         for result in match_results
     }
@@ -232,25 +231,26 @@ def _plot_match_results(
         return
 
     positions = list(range(len(selection_ids)))
+    bar_width = 0.36
     wins = [
         results.get(selection_id, {}).get("ganados", 0)
-        for selection_id in selection_ids
-    ]
-    draws = [
-        results.get(selection_id, {}).get("empatados", 0)
         for selection_id in selection_ids
     ]
     losses = [
         results.get(selection_id, {}).get("perdidos", 0)
         for selection_id in selection_ids
     ]
-    axes.bar(positions, wins, label="Ganados", color="#16a36a")
-    axes.bar(positions, draws, bottom=wins, label="Empatados", color="#d8a125")
-    loss_bottom = [win + draw for win, draw in zip(wins, draws, strict=True)]
     axes.bar(
-        positions,
+        [position - bar_width / 2 for position in positions],
+        wins,
+        width=bar_width,
+        label="Ganados",
+        color="#16a36a",
+    )
+    axes.bar(
+        [position + bar_width / 2 for position in positions],
         losses,
-        bottom=loss_bottom,
+        width=bar_width,
         label="Perdidos",
         color="#d9233d",
     )
@@ -264,7 +264,7 @@ def _plot_match_results(
         rotation=18,
         ha="right",
     )
-    axes.legend(frameon=False, ncols=3, fontsize=9)
+    axes.legend(frameon=False, ncols=2, fontsize=9)
     _style_axes(axes)
 
 

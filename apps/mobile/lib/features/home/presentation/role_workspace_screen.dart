@@ -43,11 +43,13 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
   }
 
   void _reloadAnalytics() {
-    setState(() {
-      _institutionAnalytics = context.read<AuthController>().getAuthenticated(
-        '/institucion/analitica',
-      );
-    });
+    _reload();
+  }
+
+  Future<void> _openAndRefresh(String route) async {
+    await context.push(route);
+    if (!mounted) return;
+    _reload();
   }
 
   void _toggleInstitutionAnalytics() {
@@ -107,7 +109,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
               children: [
                 if (isInstitution) ...[
                   FilledButton.icon(
-                    onPressed: () => context.push('/institution-management'),
+                    onPressed: () => _openAndRefresh('/institution-management'),
                     icon: const Icon(Icons.manage_accounts_outlined),
                     label: const Text('REGISTRAR ENTRENADOR O JUGADOR'),
                   ),
@@ -192,7 +194,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
           ),
           const SizedBox(height: 14),
           FilledButton.icon(
-            onPressed: () => context.push('/institution-management'),
+            onPressed: () => _openAndRefresh('/institution-management'),
             icon: const Icon(Icons.manage_accounts_outlined),
             label: const Text('ADMINISTRAR EQUIPOS Y CUENTAS'),
           ),
@@ -252,7 +254,7 @@ class _RoleWorkspaceScreenState extends State<RoleWorkspaceScreen> {
           ),
           const SizedBox(height: 14),
           FilledButton.icon(
-            onPressed: () => context.push('/coach-management'),
+            onPressed: () => _openAndRefresh('/coach-management'),
             icon: const Icon(Icons.tune),
             label: const Text('GESTIONAR ENTRENAMIENTOS Y PLANTILLA'),
           ),
