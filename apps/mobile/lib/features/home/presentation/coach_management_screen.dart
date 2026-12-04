@@ -134,7 +134,13 @@ class _CoachManagementScreenState extends State<CoachManagementScreen> {
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Volver al panel',
-          onPressed: () => context.go('/home'),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/home');
+            }
+          },
           icon: const Icon(Icons.arrow_back),
         ),
         title: const Text('Administración deportiva'),
