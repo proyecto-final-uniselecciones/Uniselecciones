@@ -26,7 +26,9 @@ class _MatchCalendarScreenState extends State<MatchCalendarScreen> {
       context.read<AuthController>().getAuthenticated('/workspace');
 
   void _reload() {
-    setState(() => _workspace = _loadWorkspace());
+    setState(() {
+      _workspace = _loadWorkspace();
+    });
   }
 
   @override
@@ -110,6 +112,7 @@ class _MatchCalendarScreenState extends State<MatchCalendarScreen> {
                     const SizedBox(height: 18),
                     DropdownButtonFormField<int>(
                       initialValue: selectedSelectionId ?? 0,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Calendario de selección',
                         prefixIcon: Icon(Icons.sports_basketball),
@@ -276,6 +279,12 @@ class _MatchTile extends StatelessWidget {
     final visitor = match['seleccion_visita'] as String? ?? 'Visitante';
     final state = match['estado'] as String? ?? 'programado';
     final score = _score(match);
+    final subtitle = [
+      '${_formatDate(match['fecha_hora'])} · '
+          '${match['sede'] ?? 'Sede por confirmar'}',
+      match['torneo'] ?? 'Torneo',
+      if (score != null) _stateLabel(state),
+    ].join('\n');
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -289,37 +298,24 @@ class _MatchTile extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          '${_formatDate(match['fecha_hora'])} · '
-          '${match['sede'] ?? 'Sede por confirmar'}\n'
-          '${match['torneo'] ?? 'Torneo'}',
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
+        subtitle: Text(subtitle, maxLines: 3, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
         trailing: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 90),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (score != null)
-                Text(
-                  score,
-                  style: AppTheme.scoreboard.copyWith(
+          child: Text(
+            score ?? _stateLabel(state),
+            maxLines: 2,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: score == null
+                ? Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: UniColors.ink,
+                    fontWeight: FontWeight.w700,
+                  )
+                : AppTheme.scoreboard.copyWith(
                     color: UniColors.red,
                     fontSize: 22,
                   ),
-                ),
-              Text(
-                _stateLabel(state),
-                textAlign: TextAlign.end,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: UniColors.ink,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
           ),
         ),
         onTap: matchId == null
@@ -489,7 +485,14 @@ class _SectionHeading extends StatelessWidget {
     children: [
       Icon(icon, color: UniColors.red),
       const SizedBox(width: 9),
-      Text(title, style: Theme.of(context).textTheme.titleLarge),
+      Expanded(
+        child: Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+      ),
     ],
   );
 }

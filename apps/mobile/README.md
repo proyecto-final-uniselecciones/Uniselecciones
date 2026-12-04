@@ -82,6 +82,44 @@ entrenadora y jugador, mostrar el QR de una sesión próxima y escanearlo; despu
 se puede confirmar el registro con la consulta SQL anterior. También se debe
 probar rechazar el permiso de cámara y registrar asistencia manualmente.
 
+## Pruebas y validación Android (issue #48)
+
+Desde `apps/mobile`, ejecuta las pruebas de inicio de sesión, calendario,
+check-in y componentes QR, y revisa el análisis estático:
+
+    flutter pub get
+    flutter test
+    flutter analyze
+
+Para validar en un teléfono Android conectado:
+
+    flutter devices
+    flutter build apk --debug
+    flutter run -d <id-del-dispositivo> --dart-define=API_BASE_URL=http://127.0.0.1:8000
+
+Con USB, si FastAPI se ejecuta en el mismo equipo, habilita el reenvío local
+antes de abrir la app:
+
+    adb reverse tcp:8000 tcp:8000
+
+La prueba de integración de permiso denegado usa un workspace y respuestas de
+API simulados; no registra asistencia ni modifica PostgreSQL. Para ejecutarla en
+un dispositivo, primero deniega el permiso de cámara desde Android o prepara el
+estado denegado con ADB, y luego ejecuta:
+
+    adb shell pm revoke mx.edu.uaa.uniselecciones android.permission.CAMERA
+    adb shell pm set-permission-flags mx.edu.uaa.uniselecciones android.permission.CAMERA user-fixed
+    flutter test integration_test/camera_permission_test.dart -d <id-del-dispositivo>
+
+Al terminar, restaura el permiso para el uso normal de la app:
+
+    adb shell pm clear-permission-flags mx.edu.uaa.uniselecciones android.permission.CAMERA user-fixed
+    adb shell pm grant mx.edu.uaa.uniselecciones android.permission.CAMERA
+
+Cuando Android niega permanentemente el permiso, el escáner debe mostrar el
+motivo y permitir volver al check-in manual. La app solo pide cámara para leer
+el QR; no solicita geolocalización.
+
 ## Organización del código
 
 - lib/app/: tema, router y estado compartido.

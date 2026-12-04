@@ -100,6 +100,19 @@ typedef CheckInQrCameraBuilder = Widget Function(
   Widget Function(String message) fallbackBuilder,
 );
 
+String checkInScannerErrorMessage(MobileScannerException error) =>
+    switch (error.errorCode) {
+      MobileScannerErrorCode.permissionDenied =>
+        'No se concedió permiso para usar la cámara. Puedes volver y registrar '
+            'la asistencia desde el entrenamiento.',
+      MobileScannerErrorCode.unsupported =>
+        'Este dispositivo no tiene una cámara compatible. Puedes volver y '
+            'registrar la asistencia desde el entrenamiento.',
+      _ =>
+        'No se pudo iniciar la cámara. Puedes volver y registrar la '
+            'asistencia desde el entrenamiento.',
+    };
+
 class CheckInQrScannerPage extends StatefulWidget {
   const CheckInQrScannerPage({this.cameraBuilder, super.key});
 
@@ -179,22 +192,9 @@ class _CheckInQrScannerPageState extends State<CheckInQrScannerPage> {
       }
       _onCodeDetected(rawValue);
     },
-    errorBuilder: (context, error) => _fallbackPanel(_cameraMessage(error)),
+    errorBuilder: (context, error) =>
+        _fallbackPanel(checkInScannerErrorMessage(error)),
   );
-
-  String _cameraMessage(
-    MobileScannerException error,
-  ) => switch (error.errorCode) {
-    MobileScannerErrorCode.permissionDenied =>
-      'No se concedió permiso para usar la cámara. Puedes volver y registrar '
-          'la asistencia desde el entrenamiento.',
-    MobileScannerErrorCode.unsupported =>
-      'Este dispositivo no tiene una cámara compatible. Puedes volver y '
-          'registrar la asistencia desde el entrenamiento.',
-    _ =>
-      'No se pudo iniciar la cámara. Puedes volver y registrar la '
-          'asistencia desde el entrenamiento.',
-  };
 
   Widget _fallbackPanel(String message) => CheckInScannerFallbackPanel(
     message: message,
