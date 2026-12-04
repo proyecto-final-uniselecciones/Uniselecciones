@@ -1,0 +1,248 @@
+services:
+  pg_ags:
+    environment:
+      REPLICATION_USER: ${PG_AGS_REPLICATION_USER:-replica_ags}
+      REPLICATION_PASSWORD: ${PG_AGS_REPLICATION_PASSWORD:?Define PG_AGS_REPLICATION_PASSWORD en .env}
+      REPLICATION_CIDR: ${PG_AGS_REPLICATION_CIDR:-172.16.0.0/12}
+      SYNC_STANDBY_NAME: ags_standby
+    volumes:
+      - ./scripts/postgres/configure_replication.sh:/docker-entrypoint-initdb.d/20-replication.sh:ro
+      - ./scripts/postgres/configure_replication.sh:/usr/local/bin/configure-replication.sh:ro
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_log_hints=on
+      - -c
+      - wal_keep_size=512MB
+
+  pg_jalisco:
+    environment:
+      REPLICATION_USER: ${PG_JALISCO_REPLICATION_USER:-replica_jalisco}
+      REPLICATION_PASSWORD: ${PG_JALISCO_REPLICATION_PASSWORD:?Define PG_JALISCO_REPLICATION_PASSWORD en .env}
+      REPLICATION_CIDR: ${PG_JALISCO_REPLICATION_CIDR:-172.16.0.0/12}
+      SYNC_STANDBY_NAME: jalisco_standby
+    volumes:
+      - ./scripts/postgres/configure_replication.sh:/docker-entrypoint-initdb.d/20-replication.sh:ro
+      - ./scripts/postgres/configure_replication.sh:/usr/local/bin/configure-replication.sh:ro
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_log_hints=on
+      - -c
+      - wal_keep_size=512MB
+
+  pg_zacatecas:
+    environment:
+      REPLICATION_USER: ${PG_ZACATECAS_REPLICATION_USER:-replica_zacatecas}
+      REPLICATION_PASSWORD: ${PG_ZACATECAS_REPLICATION_PASSWORD:?Define PG_ZACATECAS_REPLICATION_PASSWORD en .env}
+      REPLICATION_CIDR: ${PG_ZACATECAS_REPLICATION_CIDR:-172.16.0.0/12}
+      SYNC_STANDBY_NAME: zacatecas_standby
+    volumes:
+      - ./scripts/postgres/configure_replication.sh:/docker-entrypoint-initdb.d/20-replication.sh:ro
+      - ./scripts/postgres/configure_replication.sh:/usr/local/bin/configure-replication.sh:ro
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_log_hints=on
+      - -c
+      - wal_keep_size=512MB
+
+  pg_ags_standby:
+    image: postgres:16
+    profiles: [local, ags]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+      PRIMARY_HOST: pg_ags
+      PRIMARY_PORT: 5432
+      STANDBY_NAME: ags_standby
+      REPLICATION_USER: ${PG_AGS_REPLICATION_USER:-replica_ags}
+      REPLICATION_PASSWORD: ${PG_AGS_REPLICATION_PASSWORD:?Define PG_AGS_REPLICATION_PASSWORD en .env}
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:${PG_AGS_STANDBY_PORT:-5451}:5432"
+    volumes:
+      - pg_ags_standby_data:/var/lib/postgresql/data
+      - ./scripts/postgres/standby_entrypoint.sh:/usr/local/bin/standby-entrypoint.sh:ro
+      - ./scripts/postgres/promote_standby.sh:/usr/local/bin/promote-standby.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/standby-entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_log_hints=on
+      - -c
+      - wal_keep_size=512MB
+      - -c
+      - hot_standby=on
+    depends_on:
+      pg_ags:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  pg_jalisco_standby:
+    image: postgres:16
+    profiles: [local, jalisco]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+      PRIMARY_HOST: pg_jalisco
+      PRIMARY_PORT: 5432
+      STANDBY_NAME: jalisco_standby
+      REPLICATION_USER: ${PG_JALISCO_REPLICATION_USER:-replica_jalisco}
+      REPLICATION_PASSWORD: ${PG_JALISCO_REPLICATION_PASSWORD:?Define PG_JALISCO_REPLICATION_PASSWORD en .env}
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:${PG_JALISCO_STANDBY_PORT:-5452}:5432"
+    volumes:
+      - pg_jalisco_standby_data:/var/lib/postgresql/data
+      - ./scripts/postgres/standby_entrypoint.sh:/usr/local/bin/standby-entrypoint.sh:ro
+      - ./scripts/postgres/promote_standby.sh:/usr/local/bin/promote-standby.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/standby-entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_log_hints=on
+      - -c
+      - wal_keep_size=512MB
+      - -c
+      - hot_standby=on
+    depends_on:
+      pg_jalisco:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  pg_zacatecas_standby:
+    image: postgres:16
+    profiles: [local, zacatecas]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+      PRIMARY_HOST: pg_zacatecas
+      PRIMARY_PORT: 5432
+      STANDBY_NAME: zacatecas_standby
+      REPLICATION_USER: ${PG_ZACATECAS_REPLICATION_USER:-replica_zacatecas}
+      REPLICATION_PASSWORD: ${PG_ZACATECAS_REPLICATION_PASSWORD:?Define PG_ZACATECAS_REPLICATION_PASSWORD en .env}
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:${PG_ZACATECAS_STANDBY_PORT:-5453}:5432"
+    volumes:
+      - pg_zacatecas_standby_data:/var/lib/postgresql/data
+      - ./scripts/postgres/standby_entrypoint.sh:/usr/local/bin/standby-entrypoint.sh:ro
+      - ./scripts/postgres/promote_standby.sh:/usr/local/bin/promote-standby.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/standby-entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_log_hints=on
+      - -c
+      - wal_keep_size=512MB
+      - -c
+      - hot_standby=on
+    depends_on:
+      pg_zacatecas:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  rejoin_ags:
+    image: postgres:16
+    profiles: [ha-maintenance]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+      REPLICATION_USER: ${PG_AGS_REPLICATION_USER:-replica_ags}
+      REPLICATION_PASSWORD: ${PG_AGS_REPLICATION_PASSWORD:?Define PG_AGS_REPLICATION_PASSWORD en .env}
+      SOURCE_HOST: pg_ags_standby
+      SOURCE_PORT: 5432
+      STANDBY_NAME: ags_primary
+    volumes:
+      - pg_ags_data:/var/lib/postgresql/data
+      - ./scripts/postgres/rewind_primary.sh:/usr/local/bin/rewind-primary.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/rewind-primary.sh"]
+
+  rejoin_jalisco:
+    image: postgres:16
+    profiles: [ha-maintenance]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+      REPLICATION_USER: ${PG_JALISCO_REPLICATION_USER:-replica_jalisco}
+      REPLICATION_PASSWORD: ${PG_JALISCO_REPLICATION_PASSWORD:?Define PG_JALISCO_REPLICATION_PASSWORD en .env}
+      SOURCE_HOST: pg_jalisco_standby
+      SOURCE_PORT: 5432
+      STANDBY_NAME: jalisco_primary
+    volumes:
+      - pg_jalisco_data:/var/lib/postgresql/data
+      - ./scripts/postgres/rewind_primary.sh:/usr/local/bin/rewind-primary.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/rewind-primary.sh"]
+
+  rejoin_zacatecas:
+    image: postgres:16
+    profiles: [ha-maintenance]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_USER: ${POSTGRES_USER:?Define POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Define POSTGRES_DB en .env}
+      REPLICATION_USER: ${PG_ZACATECAS_REPLICATION_USER:-replica_zacatecas}
+      REPLICATION_PASSWORD: ${PG_ZACATECAS_REPLICATION_PASSWORD:?Define PG_ZACATECAS_REPLICATION_PASSWORD en .env}
+      SOURCE_HOST: pg_zacatecas_standby
+      SOURCE_PORT: 5432
+      STANDBY_NAME: zacatecas_primary
+    volumes:
+      - pg_zacatecas_data:/var/lib/postgresql/data
+      - ./scripts/postgres/rewind_primary.sh:/usr/local/bin/rewind-primary.sh:ro
+    entrypoint: ["bash", "/usr/local/bin/rewind-primary.sh"]
+
+volumes:
+  pg_ags_standby_data:
+  pg_jalisco_standby_data:
+  pg_zacatecas_standby_data:

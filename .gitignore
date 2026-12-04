@@ -1,11 +1,32 @@
 .env
+.env.*
+!.env.example
 *.pem
 *.key
 __pycache__/
 .venv/
 *.pyc
+*.egg-info/
 build/
 .dart_tool/
 .idea/
 .vscode/
 *.log
+
+# Llaves locales de firma digital
+/keys/
+
+# Certificados y llaves TLS locales
+/certs/
+
+# Imágenes y artefactos temporales generados al revisar PDFs
+/tmp/pdfs/
+
+# Reportes y archivos temporales de pruebas
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+
+# Registros locales de seguridad
+var/log/
