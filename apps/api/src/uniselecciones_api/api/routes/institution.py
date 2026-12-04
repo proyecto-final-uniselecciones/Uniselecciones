@@ -286,26 +286,45 @@ def institution_analytics(
                     """
                     SELECT s.id_seleccion, s.nombre,
                            COUNT(p.id_partido) FILTER (
-                               WHERE (p.id_sel_local = s.id_seleccion
+                               WHERE (lado.lado_seleccion = 'local'
                                       AND p.marcador_local > p.marcador_visita)
-                                  OR (p.id_sel_visita = s.id_seleccion
+                                  OR (lado.lado_seleccion = 'visitante'
                                       AND p.marcador_visita > p.marcador_local)
                            )::int AS ganados,
                            COUNT(p.id_partido) FILTER (
-                               WHERE (p.id_sel_local = s.id_seleccion
+                               WHERE (lado.lado_seleccion = 'local'
                                       AND p.marcador_local < p.marcador_visita)
-                                  OR (p.id_sel_visita = s.id_seleccion
+                                  OR (lado.lado_seleccion = 'visitante'
                                       AND p.marcador_visita < p.marcador_local)
-                           )::int AS perdidos,
-                           COUNT(p.id_partido) FILTER (
-                               WHERE p.marcador_local = p.marcador_visita
-                           )::int AS empatados
+                           )::int AS perdidos
                       FROM uniselecciones.seleccion AS s
                       LEFT JOIN uniselecciones.partido AS p
                         ON p.id_seleccion_calendario = s.id_seleccion
                        AND p.estado = 'finalizado'
                        AND p.marcador_local IS NOT NULL
                        AND p.marcador_visita IS NOT NULL
+                      LEFT JOIN uniselecciones.seleccion AS sl
+                        ON sl.id_seleccion = p.id_sel_local
+                      LEFT JOIN uniselecciones.seleccion AS sv
+                        ON sv.id_seleccion = p.id_sel_visita
+                      LEFT JOIN LATERAL (
+                          SELECT CASE
+                              WHEN lower(btrim(COALESCE(
+                                       NULLIF(p.nombre_local, ''), sl.nombre
+                                   ))) = lower(btrim(s.nombre))
+                                  THEN 'local'
+                              WHEN lower(btrim(COALESCE(
+                                       NULLIF(p.nombre_visitante, ''),
+                                       NULLIF(p.nombre_rival, ''), sv.nombre,
+                                       'Visitante'
+                                   ))) = lower(btrim(s.nombre))
+                                  THEN 'visitante'
+                              WHEN p.id_sel_local = s.id_seleccion
+                                  THEN 'local'
+                              WHEN p.id_sel_visita = s.id_seleccion
+                                  THEN 'visitante'
+                          END AS lado_seleccion
+                      ) AS lado ON TRUE
                      WHERE s.id_univ = %s
                      GROUP BY s.id_seleccion, s.nombre
                      ORDER BY s.rama, s.nombre
