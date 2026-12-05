@@ -189,6 +189,46 @@ y su guía de [operaciones CRUD](https://www.mongodb.com/docs/languages/python/p
 La evidencia de pruebas automatizadas y de integración está en
 [`docs/evidencias/issue-41.md`](../../docs/evidencias/issue-41.md).
 
+## Limpiar exportaciones CSV y JSON
+
+`src/uniselecciones_api/core/data_cleaning.py` y el comando
+`scripts/clean_player_export.py` limpian exportaciones de jugadores
+seudonimizados. Aceptan CSV o una lista JSON y escriben CSV o JSON sin conectar
+a PostgreSQL. Abren archivos con administradores de contexto y codificación
+UTF-8 (aceptan BOM de Excel en la entrada). El resultado solo conserva las
+columnas permitidas: `id_univ`, `id_seleccion`, `seudonimo`, `posicion`,
+`numero`, `disponible` y `region`.
+
+La limpieza quita espacios sobrantes, normaliza la posición a minúsculas con
+guion bajo, convierte identificadores y número a enteros, acepta valores
+`sí/no`, `true/false` o `1/0`, y pasa la región a mayúsculas. Descarta filas con
+campos faltantes, identificadores no positivos, dorsales fuera de 0–99, posición
+o región desconocida, tipos incorrectos o valores sobrantes sin encabezado.
+Informa el número de fila y la causa, pero no imprime sus valores. Un archivo de
+entrada vacío genera una salida vacía válida; JSON mal formado, CSV con
+encabezados requeridos ausentes o filas CSV sintácticamente mal formadas
+producen un error antes de crear la salida.
+
+Desde la raíz del repositorio, después de preparar el entorno virtual:
+
+```powershell
+python apps/api/scripts/clean_player_export.py `
+  apps/api/tests/fixtures/data_cleaning/jugadores_demo.csv `
+  apps/api/data/cleaned/jugadores_limpios.json
+```
+
+La salida solicitada se crea en `apps/api/data/cleaned/`, carpeta ignorada por
+Git. Las pruebas automatizadas escriben sus resultados en el directorio
+temporal aislado de `pytest` (`tmp_path`), que se elimina al terminar. Ejecuta
+las pruebas desde `apps/api`:
+
+```powershell
+python -m pytest tests/test_data_cleaning.py
+```
+
+La evidencia del issue está en
+[`docs/evidencias/issue-42.md`](../../docs/evidencias/issue-42.md).
+
 ## Probar desde Flutter
 
 Inicia esta API primero en una terminal y, en otra, desde la raíz:

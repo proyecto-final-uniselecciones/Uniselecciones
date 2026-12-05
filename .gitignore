@@ -27,6 +27,7 @@ build/
 .coverage.*
 htmlcov/
 .pytest_cache/
+/apps/api/data/cleaned/
 
 # Registros locales de seguridad
 var/log/
