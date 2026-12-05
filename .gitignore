@@ -30,3 +30,6 @@ htmlcov/
 
 # Registros locales de seguridad
 var/log/
+
+# Respaldos locales de PostgreSQL (pueden contener datos sensibles)
+/backups/postgres/
