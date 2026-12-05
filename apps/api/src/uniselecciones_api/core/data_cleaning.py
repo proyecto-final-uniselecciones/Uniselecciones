@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 FIELDS = (
     "id_univ",
     "id_seleccion",
@@ -165,6 +167,39 @@ def _clean_record(value: Any) -> dict[str, Any]:
     }
 
 
+def _normalize_frame(
+    rows: list[tuple[int, Any]],
+) -> tuple[pd.DataFrame, tuple[int, ...], tuple[bool, ...]]:
+    """Normaliza campos de texto en bloque y conserva metadatos de cada fila."""
+    row_numbers = tuple(row_number for row_number, _ in rows)
+    mapping_flags = tuple(isinstance(value, dict) for _, value in rows)
+    records = [value if isinstance(value, dict) else {} for _, value in rows]
+    frame = pd.DataFrame.from_records(records).astype(object)
+
+    normalizers = {
+        "seudonimo": lambda values: values.str.split().str.join(" "),
+        "posicion": lambda values: (
+            values.str.strip()
+            .str.lower()
+            .str.replace("-", "_", regex=False)
+            .str.replace(r"\s+", "_", regex=True)
+        ),
+        "region": lambda values: values.str.strip().str.upper(),
+    }
+    for column, normalize in normalizers.items():
+        if column not in frame:
+            continue
+
+        is_text = frame[column].map(lambda value: isinstance(value, str))
+        if not is_text.any():
+            continue
+
+        text_values = frame.loc[is_text, column].astype("string")
+        frame.loc[is_text, column] = normalize(text_values).astype(object)
+
+    return frame, row_numbers, mapping_flags
+
+
 def _write_json(destination: Path, records: tuple[dict[str, Any], ...]) -> None:
     with destination.open("w", encoding="utf-8", newline="") as file:
         json.dump(records, file, ensure_ascii=False, indent=2)
@@ -248,11 +283,21 @@ def clean_file(input_path: Path, output_path: Path) -> CleaningReport:
         raise DataFileError(f"No existe el archivo de entrada: {source}")
 
     rows = reader.read(source)
+    frame, row_numbers, mapping_flags = _normalize_frame(rows)
     accepted: list[dict[str, Any]] = []
     rejected: list[RejectedRow] = []
-    for row_number, row in rows:
+    for index, row_number in enumerate(row_numbers):
+        if not mapping_flags[index]:
+            rejected.append(
+                RejectedRow(
+                    row_number=row_number,
+                    reason="la fila debe ser un objeto con columnas nombradas.",
+                )
+            )
+            continue
+
         try:
-            accepted.append(_clean_record(row))
+            accepted.append(_clean_record(frame.iloc[index].to_dict()))
         except ValueError as error:
             rejected.append(RejectedRow(row_number=row_number, reason=str(error)))
 
