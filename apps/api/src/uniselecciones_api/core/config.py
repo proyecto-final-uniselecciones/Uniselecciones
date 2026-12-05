@@ -138,6 +138,13 @@ class Settings:
     cripto_key: str
     matricula_key: str
     enforce_cp: bool
+    mongo_host: str = "127.0.0.1"
+    mongo_port: int = 27017
+    mongo_database: str = "uniselecciones_analytics"
+    mongo_username: str = ""
+    mongo_password: str = ""
+    mongo_auth_source: str = "admin"
+    mongo_timeout_ms: int = 1500
     mail_smtp_host: str = "127.0.0.1"
     mail_smtp_port: int = 1025
     mail_smtp_username: str = ""
@@ -158,6 +165,15 @@ settings = Settings(
     cripto_key=_required_key("APP_CRIPTO_KEY"),
     matricula_key=_required_key("APP_MATRICULA_KEY"),
     enforce_cp=_enforce_cp(),
+    mongo_host=os.getenv("MONGO_HOST", "127.0.0.1").strip(),
+    mongo_port=int(os.getenv("MONGO_PORT", "27017")),
+    mongo_database=os.getenv("MONGO_DATABASE", "uniselecciones_analytics").strip(),
+    mongo_username=os.getenv("MONGO_API_USERNAME")
+    or os.getenv("MONGO_INITDB_ROOT_USERNAME", ""),
+    mongo_password=os.getenv("MONGO_API_PASSWORD")
+    or os.getenv("MONGO_INITDB_ROOT_PASSWORD", ""),
+    mongo_auth_source=os.getenv("MONGO_AUTH_SOURCE", "admin").strip(),
+    mongo_timeout_ms=int(os.getenv("MONGO_TIMEOUT_MS", "1500")),
     mail_smtp_host=os.getenv("MAIL_SMTP_HOST", "127.0.0.1").strip(),
     mail_smtp_port=int(os.getenv("MAIL_SMTP_PORT", "1025")),
     mail_smtp_username=os.getenv("MAIL_SMTP_USERNAME", "").strip(),

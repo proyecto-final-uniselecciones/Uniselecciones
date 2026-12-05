@@ -1,5 +1,7 @@
 """Pruebas de configuración segura de conexiones PostgreSQL."""
 
+import pytest
+
 from uniselecciones_api.core import database
 
 
@@ -27,12 +29,16 @@ class FakeConnection:
     def __init__(self):
         self.fake_cursor = FakeCursor()
         self.closed = False
+        self.committed = False
+        self.rolled_back = False
 
     def __enter__(self):
         return self
 
-    def __exit__(self, *args):
+    def __exit__(self, exc_type, exc_value, traceback):
         self.closed = True
+        self.committed = exc_type is None
+        self.rolled_back = exc_type is not None
         return None
 
     def cursor(self):
@@ -69,3 +75,19 @@ def test_connect_db_configures_security_variables(monkeypatch):
 
     assert received["database_url"] == database.settings.database_url
     assert fake_connection.closed
+    assert fake_connection.committed
+    assert not fake_connection.rolled_back
+
+
+def test_connect_db_rolls_back_when_operation_raises(monkeypatch):
+    """Una excepción que sale del bloque cancela la transacción."""
+    fake_connection = FakeConnection()
+    monkeypatch.setattr(database.psycopg, "connect", lambda _url: fake_connection)
+
+    with pytest.raises(RuntimeError, match="fallo simulado"):
+        with database.connect_db():
+            raise RuntimeError("fallo simulado")
+
+    assert fake_connection.closed
+    assert not fake_connection.committed
+    assert fake_connection.rolled_back
