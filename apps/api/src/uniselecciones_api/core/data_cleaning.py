@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -164,15 +165,6 @@ def _clean_record(value: Any) -> dict[str, Any]:
     }
 
 
-def _load_rows(source: Path) -> list[tuple[int, Any]]:
-    extension = source.suffix.casefold()
-    if extension == ".json":
-        return _read_json(source)
-    if extension == ".csv":
-        return _read_csv(source)
-    raise DataFileError("El archivo de entrada debe tener extensión .json o .csv.")
-
-
 def _write_json(destination: Path, records: tuple[dict[str, Any], ...]) -> None:
     with destination.open("w", encoding="utf-8", newline="") as file:
         json.dump(records, file, ensure_ascii=False, indent=2)
@@ -186,16 +178,76 @@ def _write_csv(destination: Path, records: tuple[dict[str, Any], ...]) -> None:
         writer.writerows(records)
 
 
+class PlayerExportHandler(ABC):
+    """Contrato común para leer y escribir una exportación de jugadores."""
+
+    @abstractmethod
+    def read(self, source: Path) -> list[tuple[int, Any]]:
+        """Devuelve filas con su número de origen para limpiar y reportar."""
+
+    @abstractmethod
+    def write(
+        self,
+        destination: Path,
+        records: tuple[dict[str, Any], ...],
+    ) -> None:
+        """Escribe los registros validados en el formato implementado."""
+
+
+class JsonPlayerExportHandler(PlayerExportHandler):
+    """Lee y escribe listas JSON de jugadores."""
+
+    def read(self, source: Path) -> list[tuple[int, Any]]:
+        return _read_json(source)
+
+    def write(
+        self,
+        destination: Path,
+        records: tuple[dict[str, Any], ...],
+    ) -> None:
+        _write_json(destination, records)
+
+
+class CsvPlayerExportHandler(PlayerExportHandler):
+    """Lee y escribe filas CSV de jugadores."""
+
+    def read(self, source: Path) -> list[tuple[int, Any]]:
+        return _read_csv(source)
+
+    def write(
+        self,
+        destination: Path,
+        records: tuple[dict[str, Any], ...],
+    ) -> None:
+        _write_csv(destination, records)
+
+
+PLAYER_EXPORT_HANDLERS: dict[str, type[PlayerExportHandler]] = {
+    ".json": JsonPlayerExportHandler,
+    ".csv": CsvPlayerExportHandler,
+}
+
+
+def _handler_for(path: Path) -> PlayerExportHandler:
+    try:
+        handler_type = PLAYER_EXPORT_HANDLERS[path.suffix.casefold()]
+    except KeyError:
+        raise DataFileError("El archivo debe tener extensión .json o .csv.") from None
+    return handler_type()
+
+
 def clean_file(input_path: Path, output_path: Path) -> CleaningReport:
     """Limpia un CSV o JSON y escribe el resultado en el formato de salida."""
     source = input_path.expanduser()
     destination = output_path.expanduser()
+    reader = _handler_for(source)
+    writer = _handler_for(destination)
     if source.resolve() == destination.resolve():
         raise DataFileError("La salida debe ser distinta del archivo de entrada.")
     if not source.is_file():
         raise DataFileError(f"No existe el archivo de entrada: {source}")
 
-    rows = _load_rows(source)
+    rows = reader.read(source)
     accepted: list[dict[str, Any]] = []
     rejected: list[RejectedRow] = []
     for row_number, row in rows:
@@ -205,15 +257,8 @@ def clean_file(input_path: Path, output_path: Path) -> CleaningReport:
             rejected.append(RejectedRow(row_number=row_number, reason=str(error)))
 
     records = tuple(accepted)
-    destination_extension = destination.suffix.casefold()
-    if destination_extension not in {".json", ".csv"}:
-        raise DataFileError("El archivo de salida debe tener extensión .json o .csv.")
-
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination_extension == ".json":
-        _write_json(destination, records)
-    else:
-        _write_csv(destination, records)
+    writer.write(destination, records)
 
     return CleaningReport(
         rows_read=len(rows),
