@@ -199,8 +199,13 @@ UTF-8 (aceptan BOM de Excel en la entrada). El resultado solo conserva las
 columnas permitidas: `id_univ`, `id_seleccion`, `seudonimo`, `posicion`,
 `numero`, `disponible` y `region`.
 
-La limpieza quita espacios sobrantes, normaliza la posición a minúsculas con
-guion bajo, convierte identificadores y número a enteros, acepta valores
+Pandas organiza las filas en un `DataFrame` y normaliza en bloque los espacios
+del seudónimo, la posición y la región. Después se validan los tipos, rangos y
+catálogos por fila para reportar con precisión los descartes sin exponer sus
+valores. La limpieza se realiza en memoria y no escribe ni modifica registros
+de PostgreSQL o MongoDB.
+
+Además convierte identificadores y número a enteros, acepta valores
 `sí/no`, `true/false` o `1/0`, y pasa la región a mayúsculas. Descarta filas con
 campos faltantes, identificadores no positivos, dorsales fuera de 0–99, posición
 o región desconocida, tipos incorrectos o valores sobrantes sin encabezado.
