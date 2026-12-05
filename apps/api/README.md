@@ -229,6 +229,44 @@ python -m pytest tests/test_data_cleaning.py
 La evidencia del issue está en
 [`docs/evidencias/issue-42.md`](../../docs/evidencias/issue-42.md).
 
+## Diseño orientado a objetos, tipado y SOLID
+
+Ejemplos verificables en el código:
+
+- **Encapsulamiento y clases:** `core/data_cleaning.py` presenta resultados
+  tipados con `RejectedRow` y `CleaningReport`; `PlayerExportHandler` encapsula
+  las diferencias de lectura y escritura de cada formato. `core/config.py`
+  agrupa la configuración en `Settings`, con atributos congelados.
+- **Herencia:** `schemas/auth.py` declara `RegisterRequest(LoginRequest)` y
+  reutiliza las credenciales y su validador antes de agregar los campos del
+  registro institucional.
+- **Polimorfismo:** `core/data_cleaning.py` define el contrato abstracto
+  `PlayerExportHandler`. `JsonPlayerExportHandler` y `CsvPlayerExportHandler`
+  implementan `read()` y `write()`. `clean_file()` usa el contrato común para
+  convertir entre formatos sin duplicar validación, normalización ni el flujo
+  de salida.
+- **Anotaciones de tipos:** el contrato de los handlers y las funciones públicas
+  `clean_file(input_path: Path, output_path: Path) -> CleaningReport` y
+  `main() -> int` declaran los tipos de parámetros y resultados.
+
+La implementación aplica estos principios SOLID en el alcance del proceso de
+exportaciones: responsabilidad única al separar lectura por formato,
+normalización y presentación CLI; abierto/cerrado al agregar formatos mediante
+una implementación del contrato y su registro; sustitución de Liskov porque
+CSV y JSON cumplen el mismo contrato; segregación de interfaces con solo las
+operaciones de lectura y escritura que ambos formatos necesitan; e inversión
+de dependencias porque `clean_file()` depende de `PlayerExportHandler` y no de
+los lectores concretos. Las pruebas de
+`tests/test_data_cleaning.py` verifican la herencia del contrato y la limpieza
+con conversiones CSV→JSON y JSON→CSV:
+
+```powershell
+python -m pytest tests/test_data_cleaning.py
+```
+
+La evidencia de rutas, ejemplos, decisiones y resultados está en
+[`docs/evidencias/issue-43.md`](../../docs/evidencias/issue-43.md).
+
 ## Probar desde Flutter
 
 Inicia esta API primero en una terminal y, en otra, desde la raíz:

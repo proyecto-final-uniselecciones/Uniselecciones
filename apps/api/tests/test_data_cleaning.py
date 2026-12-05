@@ -5,7 +5,13 @@ import json
 
 import pytest
 
-from uniselecciones_api.core.data_cleaning import DataFileError, clean_file
+from uniselecciones_api.core.data_cleaning import (
+    CsvPlayerExportHandler,
+    DataFileError,
+    JsonPlayerExportHandler,
+    PlayerExportHandler,
+    clean_file,
+)
 
 
 def valid_record(**changes):
@@ -19,6 +25,13 @@ def valid_record(**changes):
         "region": "AGS",
     }
     return record | changes
+
+
+def test_export_handlers_inherit_the_typed_abstract_contract():
+    assert issubclass(JsonPlayerExportHandler, PlayerExportHandler)
+    assert issubclass(CsvPlayerExportHandler, PlayerExportHandler)
+    with pytest.raises(TypeError, match="abstract"):
+        PlayerExportHandler()
 
 
 def test_clean_json_normalizes_and_discards_invalid_records(tmp_path):
