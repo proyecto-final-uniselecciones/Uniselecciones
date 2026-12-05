@@ -5,6 +5,11 @@ on:
     branches:
       - develop
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "URL HTTPS de la API para esta publicación; vacía usa la variable API_BASE_URL del repositorio."
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -36,9 +41,14 @@ jobs:
       - name: Build Flutter web
         working-directory: apps/mobile
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL }}
         run: |
           if [ -n "$API_BASE_URL" ]; then
+            API_BASE_URL="${API_BASE_URL%/}"
+            case "$API_BASE_URL" in
+              https://*) ;;
+              *) echo "API_BASE_URL debe usar HTTPS."; exit 1 ;;
+            esac
             flutter build web --release --base-href "/Uniselecciones/" --dart-define="API_BASE_URL=$API_BASE_URL"
           else
             flutter build web --release --base-href "/Uniselecciones/"
