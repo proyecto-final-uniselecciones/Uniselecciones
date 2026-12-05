@@ -2,11 +2,11 @@
 
 from fastapi.testclient import TestClient
 
+from uniselecciones_api.api.routes import regional as regional_routes
 from uniselecciones_api.core import dependencies
 from uniselecciones_api.core.regional_queries import RegionalQueryUnavailable
-from uniselecciones_api.schemas.auth import AuthenticatedUser
-from uniselecciones_api.api.routes import regional as regional_routes
 from uniselecciones_api.main import app
+from uniselecciones_api.schemas.auth import AuthenticatedUser
 
 
 def make_user():
