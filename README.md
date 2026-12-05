@@ -255,6 +255,9 @@ ALTER SYSTEM SET synchronous_standby_names = 'FIRST 1 (ags_primary)';
 SELECT pg_reload_conf();
 ```
 
+El procedimiento operativo de monitoreo, respaldo lógico y verificación de
+restauración está en [`docs/OPERACION_BACKUP_POSTGRES.md`](docs/OPERACION_BACKUP_POSTGRES.md).
+
 ## Aplicación Flutter
 
 El proyecto multiplataforma está en desarrollo en `apps/mobile`. El primer
