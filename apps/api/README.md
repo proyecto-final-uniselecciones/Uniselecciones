@@ -142,6 +142,53 @@ se generan en memoria y no se insertan datos de muestra. Al registrar jugadores,
 estadísticas o resultados, usa el botón de actualizar gráficas para consultar los
 valores nuevos. Si aún no hay datos finalizados, la gráfica muestra ese estado.
 
+## Acceso transaccional a PostgreSQL y MongoDB
+
+`connect_db()` en `src/uniselecciones_api/core/database.py` usa psycopg 3,
+compatible con DB-API 2.0. Cada operación debe estar delimitada por
+`with connect_db() as connection:`; psycopg confirma al salir normalmente,
+hace rollback si una excepción abandona el bloque y cierra la conexión.
+`tests/test_database.py` comprueba ambos casos.
+
+La API usa PyMongo para comprobar la integración con MongoDB. Configura en el
+`.env` raíz `MONGO_HOST`, `MONGO_PORT`, `MONGO_DATABASE` y `MONGO_TIMEOUT_MS`.
+En el entorno local, las credenciales se toman de
+`MONGO_INITDB_ROOT_USERNAME` y `MONGO_INITDB_ROOT_PASSWORD`, las mismas que usa
+el servicio `mongo` de Compose. Se pueden reemplazar con
+`MONGO_API_USERNAME` y `MONGO_API_PASSWORD`; esa cuenta debe tener rol
+`readWrite` sobre `MONGO_DATABASE`.
+
+Con MongoDB iniciado (`docker compose up -d mongo`) y un JWT de institución,
+comprueba lectura y escritura mediante:
+
+```powershell
+$headers = @{ Authorization = "Bearer <JWT_DE_INSTITUCION>" }
+Invoke-RestMethod -Uri http://127.0.0.1:8000/institucion/integraciones/mongodb/verificar `
+  -Method Post -Headers $headers
+```
+
+La respuesta correcta enumera las operaciones `write`, `read` y `delete`. La
+ruta crea un documento sintético con identificador aleatorio, lo lee y lo
+elimina; no almacena estadísticas, información personal ni datos médicos. Si
+MongoDB no responde o las credenciales no permiten leer/escribir, la ruta
+devuelve HTTP 503 con un mensaje genérico. Solo una institución autenticada
+puede ejecutarla.
+
+Las pruebas reproducibles, que no necesitan detener el MongoDB local, se
+ejecutan desde `apps/api`:
+
+```powershell
+python -m pytest tests/test_database.py tests/test_mongo.py tests/test_mongo_diagnostics.py
+```
+
+Los casos unitarios cubren el ciclo de transacción PostgreSQL, escritura,
+lectura y limpieza MongoDB, el servicio ausente y la autorización por rol. La
+prueba real de lectura/escritura se realiza con el comando HTTP anterior.
+Consulta la [documentación oficial de PyMongo](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/connect/)
+y su guía de [operaciones CRUD](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/crud/).
+La evidencia de pruebas automatizadas y de integración está en
+[`docs/evidencias/issue-41.md`](../../docs/evidencias/issue-41.md).
+
 ## Probar desde Flutter
 
 Inicia esta API primero en una terminal y, en otra, desde la raíz:
