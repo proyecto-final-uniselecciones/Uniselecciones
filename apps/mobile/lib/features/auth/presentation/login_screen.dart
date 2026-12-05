@@ -632,23 +632,6 @@ class _BrandPanel extends StatelessWidget {
                                 : Theme.of(context).textTheme.displayMedium)
                             ?.copyWith(color: Colors.white),
                   ),
-                  SizedBox(
-                    height: compact
-                        ? 12
-                        : isShortDesktop
-                        ? 16
-                        : 20,
-                  ),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Text(
-                      'Calendario, plantillas, entrenamientos, lesiones y '
-                      'estadísticas de las selecciones de Aguascalientes, '
-                      'Jalisco y Zacatecas, en un solo lugar.',
-                      style: Theme.of(context).textTheme.bodyLarge
-                          ?.copyWith(color: UniColors.onNavySoft),
-                    ),
-                  ),
                   if (!compact) ...[
                     SizedBox(height: isShortDesktop ? 30 : 40),
                     const _FeatureLabel(
