@@ -28,7 +28,7 @@ app = FastAPI(
 add_error_handling_middleware(app)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[],
+    allow_origins=["https://proyecto-final-uniselecciones.github.io"],
     allow_origin_regex=(
         r"^http://(localhost|127\.0\.0\.1|"
         r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
