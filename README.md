@@ -284,6 +284,10 @@ conexión, y autentica con `POST /auth/login`. La guía de configuración, entor
 virtual y prueba está en [`apps/api/README.md`](apps/api/README.md). La
 documentación interactiva queda en `/docs`.
 
+La preparación para publicar FastAPI y Flutter Web bajo HTTPS en una VPS está
+en [`deploy/README.md`](deploy/README.md). Requiere configurar dominios y
+secretos de producción en el servidor antes de levantar los contenedores.
+
 ## Responsables
 
 | Integrante | Componente |

@@ -1,5 +1,7 @@
 """Punto de entrada de la aplicación FastAPI."""
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -26,9 +28,18 @@ app = FastAPI(
 )
 
 add_error_handling_middleware(app)
+cors_allowed_origins = [
+    "https://proyecto-final-uniselecciones.github.io",
+    *[
+        origin.strip().rstrip("/")
+        for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+        if origin.strip()
+    ],
+]
+cors_allowed_origins = list(dict.fromkeys(cors_allowed_origins))
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["https://proyecto-final-uniselecciones.github.io"],
+    allow_origins=cors_allowed_origins,
     allow_origin_regex=(
         r"^http://(localhost|127\.0\.0\.1|"
         r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"

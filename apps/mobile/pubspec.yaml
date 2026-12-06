@@ -72,6 +72,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/branding/uniselecciones_basketball_icon.png
+
   # Tipografía de UniSelecciones.
   # Las fuentes van empaquetadas en assets/fonts para que la aplicación no
   # dependa de internet al arrancar (si se cargaran desde Google Fonts en
