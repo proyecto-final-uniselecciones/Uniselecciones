@@ -11,8 +11,8 @@ El workflow `Deploy Flutter web to GitHub Pages` compila únicamente `apps/mobil
 
 ## Conexión con la API
 
-La página puede abrirse como interfaz estática sin configurar un backend. La API admite como origen web `https://proyecto-final-uniselecciones.github.io`; después de integrar este cambio, hay que actualizar/reconstruir la API para aplicar esa regla.
+La página consume la API en `https://api.uniselecciones.com`, que es la dirección permanente y la que el workflow usa cuando no se le indica otra. Esa API ya admite como origen web `https://proyecto-final-uniselecciones.github.io`.
 
-Para probar con un Quick Tunnel, inicia el workflow manualmente y pega la URL HTTPS temporal en `api_base_url`, sin `/health` ni `/` al final. El túnel y la API deben permanecer activos; el enlace cambia cuando se reinicia.
+Si hace falta publicar contra otra dirección, inicia el workflow manualmente y pega la URL HTTPS en `api_base_url`, sin `/health` ni `/` al final. También puede guardarse como variable de Actions `API_BASE_URL`. En esa variable no guardamos contraseñas, tokens ni llaves.
 
-Para una dirección estable, guarda la URL HTTPS de la API como variable de Actions `API_BASE_URL`. No guardes contraseñas, tokens ni llaves en esa variable. El workflow rechaza direcciones de API que no usen HTTPS.
+El workflow rechaza las direcciones que no usan HTTPS y descarta las de Quick Tunnel: son temporales y el enlace cambia cada vez que se reinicia el proceso, así que la página dejaría de conectarse sin que nadie tocara nada.
